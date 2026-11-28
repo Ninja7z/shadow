@@ -1,6 +1,6 @@
 # Shadow roadmap
 
-The release goal is a dependable, terminal-first gateway before adding a web interface. The web experience is the final planned delivery in the 1.0.0 milestone, not a reason to rush the reliability work. The current published baseline is `shadow-gateway@0.1.9`; the planned path below gives the project room to mature through several `0.x` releases before the stable web launch.
+The release goal is a dependable, terminal-first gateway before adding a web interface. The web experience remains the final planned delivery in the 1.0.0 milestone, not a reason to rush reliability work. The current published release is shadow-gateway@0.2.0 (published 2026-11-28); the planned path below gives the project room to mature through several 0.x releases before the stable web launch.
 
 ## Before 1.0.0
 
@@ -16,14 +16,14 @@ These are release targets, not promises or already-published versions. Version n
 
 | Version target | Purpose | Relationship to the roadmap |
 | --- | --- | --- |
-| `0.1.x` | Existing foundation and current published line. | Current baseline; `0.1.9` is the latest verified package version. |
-| `0.2.0` | First compatibility milestone: close the current Phase 4 baseline with repeatable smoke tests, documented client/protocol support, clean-package validation, green Linux/Windows/macOS CI, the MIT license for Gateway code, and a hash-locked public LiteLLM proxy runtime without the proprietary Enterprise package. | Commercial use of Shadow Gateway code is permitted by MIT; every connected provider keeps its own separate terms and permissions. No web interface. This is the next planned release target. |
-| `0.3.x` | Broaden provider/client combinations and close the highest-value cross-platform E2E gaps. | Continue compatibility improvements without expanding the Gateway beyond its core role. |
+| `0.1.x` | Previous published line. | Historical baseline; 0.1.9 remains subject to the license bundled in that older artifact. |
+| `0.2.0` | First compatibility milestone. | PUBLISHED 2026-11-28. Phase 4 baseline closed: repeatable smoke tests, documented protocol/client support, clean tarball install, green Linux/Windows/macOS CI, MIT license for Gateway code, and hash-locked public LiteLLM proxy runtime without proprietary Enterprise components. Commercial use of Shadow Gateway code is permitted by MIT; each connected provider retains its own terms and permissions. No web interface. |
+| `0.3.x` | Broaden provider/client combinations and close the highest-value cross-platform client E2E gaps. | Next planned release target; continue compatibility work without expanding the Gateway beyond its core role. |
 | `0.4.x` | Consolidate reliability, recovery, rollback, diagnostics, security and supply-chain hardening against the release checklist. | Finish remaining Phase 2 and Phase 3 hardening work. |
 | `0.5.x` | Stabilize the terminal-first experience, installation/update paths, documentation, package contents and full regression coverage. | Pre-1.0 release-readiness line; prepare the Phase 5 scope without shipping a premature web UI. |
 | `1.0.0` | First stable release that delivers the optional local `web-shadow` interface while preserving full terminal functionality. | Phase 5 delivery and stable Gateway milestone. |
 
-The `0.2.0` gate is evidence-based: the supported compatibility baseline must be reproducible, documented, and pass the agreed automated and local checks before the release is considered ready. Subsequent `0.x` milestones may be adjusted when testing exposes real gaps, but the stable web launch remains targeted at `1.0.0`. Publishing any npm version still requires the user's explicit approval in that moment.
+The 0.2.0 evidence gate is closed. GitHub Actions passed 9/9 jobs across Ubuntu, Windows and macOS on Node 20.12/22/24; the versioned npm tarball passed clean-prefix installation and read-only Doctor checks; and real Qwen 3.5 4B tool loops passed on Linux for OpenCode 2.3.2, Claude Code 2.1.330, Cline 3.0.76 and Kilo 7.8.40. Client-level E2E was not run on Windows/macOS and these results do not imply parity for every provider/model combination; that expansion belongs to 0.3.x. The stable web launch remains targeted at 1.0.0. Future npm publications still require the user's explicit approval in that moment.
 
 ## 1.x after the 1.0.0 launch
 
