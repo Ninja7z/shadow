@@ -425,7 +425,11 @@ test('Python runtime is hash-locked and included in the npm package', () => {
   const lock = fs.readFileSync(path.resolve('requirements.lock'), 'utf8');
   assert.ok(packageJson.files.includes('requirements.lock'));
   assert.ok(RUNTIME_FILES.includes('requirements.lock'));
-  assert.match(lock, /^litellm==1\.110\.3/mu);
+  assert.ok(packageJson.files.includes('requirements-audio.txt'));
+  assert.ok(packageJson.files.includes('requirements-audio.lock'));
+  assert.ok(RUNTIME_FILES.includes('requirements-audio.txt'));
+  assert.ok(RUNTIME_FILES.includes('requirements-audio.lock'));
+  assert.match(lock, /^litellm==1\.111\.0/mu);
   assert.match(lock, /^pyyaml==6\.0\.4/mu);
   assert.match(lock, /--hash=sha256:/u);
 });
@@ -1588,8 +1592,9 @@ test('legacy deprecation retries only after official browser approval returns an
 test('Python runtime pins the public LiteLLM proxy without the proprietary enterprise extra', () => {
   const requirements = fs.readFileSync(path.join(process.cwd(), 'requirements.txt'), 'utf8');
   const lock = fs.readFileSync(path.join(process.cwd(), 'requirements.lock'), 'utf8');
-  assert.match(requirements, /^litellm==1\.110\.3$/mu);
-  assert.match(requirements, /^litellm-proxy==1\.110\.3$/mu);
+  assert.match(requirements, /^litellm==1\.111\.0$/mu);
+  assert.match(requirements, /^litellm-proxy==1\.111\.0$/mu);
+  assert.doesNotMatch(requirements, /^soundfile[<=>]/mu);
   assert.doesNotMatch(requirements, /litellm\[proxy\]/u);
   for (const optionalPackage of ['litellm-proxy-extras', 'psycopg', 'psycopg-binary', 'restrictedpython']) {
     assert.doesNotMatch(requirements, new RegExp('^' + optionalPackage + '[<=>]', 'mu'));
@@ -1599,8 +1604,10 @@ test('Python runtime pins the public LiteLLM proxy without the proprietary enter
   for (const optionalPackage of ['litellm-enterprise', 'litellm-proxy-extras', 'psycopg', 'psycopg-binary', 'restrictedpython']) {
     assert.doesNotMatch(lock, new RegExp('^' + optionalPackage + '==', 'mu'));
   }
-  assert.match(lock, /^litellm==1\.110\.3 \\/mu);
-  assert.match(lock, /^litellm-proxy==1\.110\.3 \\/mu);
+  assert.match(lock, /^litellm==1\.111\.0 \\/mu);
+  assert.match(lock, /^litellm-proxy==1\.111\.0 \\/mu);
+  assert.doesNotMatch(lock, /^soundfile==/mu);
+  assert.doesNotMatch(lock, /^numpy==/mu);
   assert.match(lock, /--hash=sha256:[a-f0-9]{64}/u);
 });
 
@@ -1610,21 +1617,33 @@ test('third-party dependency notices are included in the npm package', () => {
   assert.equal(fs.existsSync(noticePath), true);
   assert.ok(packageJson.files.includes('THIRD_PARTY_NOTICES.md'));
   const notice = fs.readFileSync(noticePath, 'utf8');
-  assert.match(notice, /118 pinned distributions in requirements\.lock/u);
+  assert.match(notice, /116 pinned distributions in requirements\.lock/u);
+  assert.match(notice, /5 pinned distributions in requirements-audio\.lock/u);
   assert.match(notice, /\| soundfile \| 0\.14\.0 \|/u);
   assert.match(notice, /LGPL-2\.1/u);
   assert.match(notice, /MPL-2\.0/u);
 });
 
-test('soundfile remains locked because the LiteLLM proxy imports its transcription handler at startup', () => {
+test('soundfile is optional and isolated in its own hash-locked audio dependency set', () => {
   const requirements = fs.readFileSync(path.resolve('requirements.txt'), 'utf8');
   const lock = fs.readFileSync(path.resolve('requirements.lock'), 'utf8');
+  const audioRequirements = fs.readFileSync(path.resolve('requirements-audio.txt'), 'utf8');
+  const audioLock = fs.readFileSync(path.resolve('requirements-audio.lock'), 'utf8');
+  const packageJson = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
   const runtimeFiles = fs.readFileSync(path.resolve('src/installer.js'), 'utf8');
   const notice = fs.readFileSync(path.resolve('THIRD_PARTY_NOTICES.md'), 'utf8');
-  assert.match(requirements, /^soundfile<1\.0,>=0\.12\.1$/mu);
-  assert.match(lock, /^soundfile==0\.14\.0 \\/mu);
-  assert.match(runtimeFiles, /requirements\.lock/u);
-  assert.match(notice, /imports soundfile at module import time/u);
+  assert.doesNotMatch(requirements, /^soundfile[<=>]/mu);
+  assert.doesNotMatch(lock, /^soundfile==/mu);
+  assert.doesNotMatch(lock, /^numpy==/mu);
+  assert.match(audioRequirements, /^soundfile==0\.14\.0$/mu);
+  assert.match(audioLock, /^soundfile==0\.14\.0 \\/mu);
+  assert.equal([...audioLock.matchAll(/^[A-Za-z0-9_.-]+==/gmu)].length, 5);
+  assert.match(audioLock, /--hash=sha256:[a-f0-9]{64}/u);
+  for (const file of ['requirements-audio.txt', 'requirements-audio.lock']) {
+    assert.ok(packageJson.files.includes(file));
+    assert.match(runtimeFiles, new RegExp(file.replace('.', '\\.'), 'u'));
+  }
+  assert.match(notice, /imports soundfile lazily/u);
   assert.match(notice, /LGPL-2\.1/u);
 });
 

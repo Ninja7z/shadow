@@ -1,8 +1,8 @@
 # LiteLLM open-source proxy runtime subset used by Shadow.
-# soundfile remains required by the current proxy import path; see THIRD_PARTY_NOTICES.md.
+# LiteLLM 1.111.0 imports soundfile lazily; audio support is opt-in via requirements-audio.lock.
 # Intentionally excludes optional Prisma/PostgreSQL migration and custom-code guardrail packages.
-litellm==1.110.3
-litellm-proxy==1.110.3
+litellm==1.111.0
+litellm-proxy==1.111.0
 PyYAML==6.0.4
 gunicorn<24.0,>=23.0.0
 uvicorn<1.0,>=0.33.0
@@ -35,7 +35,6 @@ rich<14.0,>=13.9.4
 inquirerpy<1.0,>=0.3.4
 tomlkit<1.0,>=0.13.3
 polars<2.0,>=1.38.1
-soundfile<1.0,>=0.12.1
 pyroscope-io<1.0,>=0.8.16; sys_platform != "win32"
 expression<6.0,>=5.6.0
 backports-zstd<2.0,>=1.0.0; python_full_version < "3.14"

@@ -85,7 +85,17 @@ Ollama is optional, not a gateway requirement. If it is missing, the assistant o
 
 ## Audio and codec dependency
 
-LiteLLM 1.110.3 currently imports its transcription pass-through handler while the proxy server starts, and that handler imports soundfile. As a result, soundfile remains part of the default runtime even when you only use text models. Its wheel includes LGPL-licensed codec binaries on Linux; review the repository THIRD_PARTY_NOTICES.md before redistributing a bundled runtime.
+LiteLLM 1.111.0 loads `soundfile` lazily only when audio/transcription processing needs it. The standard Shadow setup therefore omits audio packages and keeps the core runtime free of the bundled LGPL codec libraries. To opt into audio support, install the separate, hash-locked audio set into the managed Python environment:
+
+```bash
+# Linux / macOS
+~/.shadow/bin/uv pip install --python ~/.shadow/.venv/bin/python --require-hashes -r ~/.shadow/requirements-audio.lock
+
+# Windows PowerShell
+& "$HOME\.shadow\bin\uv.exe" pip install --python "$HOME\.shadow\.venv\Scripts\python.exe" --require-hashes -r "$HOME\.shadow\requirements-audio.lock"
+```
+
+The audio set adds `numpy` and `soundfile` (plus any shared pinned dependencies). Replace `~/.shadow` in these commands with your configured `SHADOW_HOME` path when it differs. The Linux `soundfile` wheel bundles LGPL/BSD codec components; review `THIRD_PARTY_NOTICES.md` and satisfy the applicable license conditions before redistributing an audio-enabled runtime. Reapply this optional lock after a clean runtime rebuild if audio support is still required.
 
 ## Diagnostics
 

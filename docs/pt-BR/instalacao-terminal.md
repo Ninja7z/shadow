@@ -83,6 +83,20 @@ A atualização do pacote sincroniza somente os arquivos gerenciados pelo Shadow
 
 Ollama é uma opção, não um requisito do gateway. Se não estiver instalado, o assistente oferece o instalador oficial adequado à plataforma. Se estiver ativo, consulta o catálogo local e permite escolher um modelo de chat já instalado para `shadow-local` e `shadow-auto`; modelos de embeddings/reranking não são oferecidos para chat. As rotas de chat usam o adaptador `ollama_chat/` do LiteLLM e desativam o raciocínio por padrão (`think: false`), garantindo resposta final e tool-calling. Rotas de embeddings devem continuar usando `ollama/`. Se não houver modelo de chat, o assistente pode oferecer o download de `llama3.2:3b`, sempre com confirmação explícita. A detecção usa a API HTTP local com timeout, portanto um Ollama lento ou parado não interrompe a instalação.
 
+## Áudio e codecs opcionais
+
+O LiteLLM 1.111.0 carrega `soundfile` de forma tardia, somente quando o processamento de áudio/transcrição precisa dele. Por isso, o setup padrão da Shadow não instala esses pacotes e mantém o runtime principal sem os binários LGPL de codecs. Para habilitar áudio, instale o conjunto separado e fixado por hashes no Python gerenciado:
+
+```bash
+# Linux / macOS
+~/.shadow/bin/uv pip install --python ~/.shadow/.venv/bin/python --require-hashes -r ~/.shadow/requirements-audio.lock
+
+# Windows PowerShell
+& "$HOME\.shadow\bin\uv.exe" pip install --python "$HOME\.shadow\.venv\Scripts\python.exe" --require-hashes -r "$HOME\.shadow\requirements-audio.lock"
+```
+
+O conjunto opcional acrescenta `numpy` e `soundfile` (além de dependências compartilhadas já fixadas no núcleo). Se você configurou outro `SHADOW_HOME`, substitua `~/.shadow` nos comandos pelo caminho escolhido. O wheel Linux do `soundfile` inclui componentes LGPL/BSD; consulte `THIRD_PARTY_NOTICES.md` e cumpra as condições das licenças antes de redistribuir um runtime com áudio. Se o ambiente gerenciado for reconstruído, aplique novamente esse lock opcional caso ainda precise do suporte de áudio.
+
 ## Diagnóstico
 
 ```bash

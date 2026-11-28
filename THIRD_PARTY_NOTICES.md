@@ -1,12 +1,12 @@
 # Third-party dependency notices
 
-Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by the current Python lock and the npm dependency tree. It is a compliance aid, not legal advice or a substitute for reviewing each upstream license and the exact artifacts distributed in a product.
+Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by the Python core/audio locks and the npm dependency tree. It is a compliance aid, not legal advice or a substitute for reviewing each upstream license and the exact artifacts distributed in a product.
 
 ## Scope and method
 
-- Python lock: 118 pinned distributions in requirements.lock. All 118 package/version records were checked against the corresponding PyPI JSON metadata. The 114 distributions installed in the Linux runtime matched their locked versions; four additional lock entries are platform/marker variants not installed in this Linux environment.
+- Python lock: 116 pinned distributions in requirements.lock. All 116 package/version records were checked against the corresponding PyPI JSON metadata. The 112 distributions installed in the Linux runtime matched their locked versions; four additional lock entries are platform/marker variants not installed in this Linux environment. Optional audio adds 5 pinned distributions in requirements-audio.lock; three of those entries overlap the core lock.
 - Where PyPI supplied License-Expression, it is reproduced as the SPDX expression. Otherwise, the table uses the upstream License field or OSI classifier where available, clearly marked as metadata rather than a normalized SPDX expression. Incomplete metadata should be checked against the license files in the exact wheel.
-- The Python packages are installed separately from PyPI by uv using requirements.lock. The npm package includes this notice inventory and lock, not a prebuilt Python environment. The installed wheels retain their own license and notice files under their respective .dist-info directories.
+- The Python packages are installed separately from PyPI by uv using requirements.lock. The npm package includes this notice inventory and both hash-lock files, not a prebuilt Python environment. The installed wheels retain their own license and notice files under their respective .dist-info directories.
 - The lock excludes litellm-enterprise, litellm-proxy-extras, psycopg, psycopg-binary and RestrictedPython. Those names may be present in older installations, but are not dependencies in this locked runtime.
 
 ## Python runtime packages
@@ -67,8 +67,8 @@ Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by
 | jmespath | 1.1.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/jmespath/1.1.0/) |
 | jsonschema | 4.26.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/jsonschema/4.26.0/) |
 | jsonschema-specifications | 2025.9.1 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/jsonschema-specifications/2025.9.1/) |
-| litellm | 1.110.3 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/litellm/1.110.3/) |
-| litellm-proxy | 1.110.3 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/litellm-proxy/1.110.3/) |
+| litellm | 1.111.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/litellm/1.111.0/) |
+| litellm-proxy | 1.111.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/litellm-proxy/1.111.0/) |
 | markdown-it-py | 4.3.0 | MIT License (PyPI classifier; not SPDX-normalized) | [PyPI](https://pypi.org/project/markdown-it-py/4.3.0/) |
 | markupsafe | 3.0.4 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/markupsafe/3.0.4/) |
 | mcp | 2.3.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/mcp/2.3.0/) |
@@ -77,7 +77,6 @@ Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by
 | msal | 1.39.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/msal/1.39.0/) |
 | msal-extensions | 1.3.1 | MIT License (PyPI License field) | [PyPI](https://pypi.org/project/msal-extensions/1.3.1/) |
 | multidict | 7.2.1 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/multidict/7.2.1/) |
-| numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 (SPDX expression) | [PyPI](https://pypi.org/project/numpy/2.5.5/) |
 | oauthlib | 4.0.1 | BSD-3-Clause (PyPI License field) | [PyPI](https://pypi.org/project/oauthlib/4.0.1/) |
 | openai | 3.59.0 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/openai/3.59.0/) |
 | opentelemetry-api | 1.45.2 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/opentelemetry-api/1.45.2/) |
@@ -112,7 +111,6 @@ Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by
 | semver | 3.1.2 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/semver/3.1.2/) |
 | six | 1.17.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/six/1.17.0/) |
 | sniffio | 1.3.1 | MIT OR Apache-2.0 (PyPI License field) | [PyPI](https://pypi.org/project/sniffio/1.3.1/) |
-| soundfile | 0.14.0 | BSD-3-Clause (Python wrapper) + LGPL-2.1 (bundled libsndfile) + LGPL-2+ (libmp3lame) + LGPL-2.1 (libmpg123); see component notes below | [PyPI](https://pypi.org/project/soundfile/0.14.0/) |
 | sse-starlette | 3.7.1 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/sse-starlette/3.7.1/) |
 | starlette | 1.10.0 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/starlette/1.10.0/) |
 | tiktoken | 0.14.0 | MIT (included wheel LICENSE text) | [PyPI](https://pypi.org/project/tiktoken/0.14.0/) |
@@ -132,7 +130,16 @@ Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by
 | yarl | 1.25.1 | Apache-2.0 (PyPI License field) | [PyPI](https://pypi.org/project/yarl/1.25.1/) |
 | zipp | 4.1.2 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/zipp/4.1.2/) |
 
-## Component requiring additional attention: soundfile / libsndfile
+## Optional audio dependency inventory
+
+`requirements-audio.lock` contains five pinned distributions. `cffi`, `pycparser` and `typing-extensions` are already present in the core runtime; the audio option adds `numpy` and `soundfile` beyond the default set. The optional lock is included in the npm package and managed runtime files, but the installer does not install it unless the operator explicitly requests audio support.
+
+| Additional audio distribution | Locked version | Reported license / evidence | Upstream package |
+|---|---:|---|---|
+| numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 (SPDX expression) | [PyPI](https://pypi.org/project/numpy/2.5.5/) |
+| soundfile | 0.14.0 | BSD-3-Clause (Python wrapper) + LGPL-2.1 (bundled libsndfile) + LGPL-2+ (libmp3lame) + LGPL-2.1 (libmpg123); see component notes below | [PyPI](https://pypi.org/project/soundfile/0.14.0/) |
+
+## Optional component requiring additional attention: soundfile / libsndfile
 
 The soundfile 0.14.0 wrapper declares BSD-3-Clause. Its Linux wheel also contains _soundfile_data/libsndfile_x86_64.so and an LGPL-2.1 COPYING file. The wheel includes licensing/license_notes.md, which identifies the bundled codec components and their licenses:
 
@@ -142,7 +149,7 @@ The soundfile 0.14.0 wrapper declares BSD-3-Clause. Its Linux wheel also contain
 - libFLAC component used by this build: BSD-3-Clause (the notes distinguish it from other differently licensed FLAC components).
 - libogg, libopus and libvorbis: BSD-3-Clause.
 
-LiteLLM 1.110.3 imports its transcription pass-through handler while loading litellm.proxy.proxy_server; that handler imports soundfile at module import time. A local startup probe with soundfile blocked failed at this import, so the package is currently required for proxy startup even when audio endpoints are not used. Do not remove it from the default lock unless a tested upstream lazy-import fix replaces this behavior. The wheel observed in the Linux runtime reports libsndfile 1.2.2 and contains the shared library as a separate file. This is not a change to the Gateway source license, but it is a third-party binary with its own conditions. For any distribution that bundles this wheel or the installed runtime, preserve the soundfile notices and LGPL text, provide the corresponding source or another compliant LGPL source mechanism, and ensure recipients can replace or relink the library as the applicable LGPL terms require. The exact wheel/binary and replacement mechanism should be reviewed for each target OS/architecture before shipping a bundled installer or image.
+LiteLLM 1.111.0 imports soundfile lazily inside the media-duration helper used by audio transcription; the proxy can start and serve the tested text/tool flows without soundfile installed (upstream fix: LiteLLM PR #51480). Shadow verifies this with soundfile imports blocked and the local five-protocol Qwen smoke. Operators who explicitly enable audio/transcription can install the optional requirements-audio.lock. The wheel observed in the Linux runtime reports libsndfile 1.2.2 and contains the shared library as a separate file. This is not a change to the Gateway source license, but it is a third-party binary with its own conditions. For any distribution that bundles this wheel or the installed runtime, preserve the soundfile notices and LGPL text, provide the corresponding source or another compliant LGPL source mechanism, and ensure recipients can replace or relink the library as the applicable LGPL terms require. The exact wheel/binary and replacement mechanism should be reviewed for each target OS/architecture before shipping a bundled installer or image.
 
 Official references: [GNU LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html) and [GNU LGPL 2.1 Section 6 text](https://www.gnu.de/documents/lgpl-2.1.en.html). The LGPL does not by itself prohibit commercial use, but redistribution requires satisfying its conditions.
 
@@ -151,7 +158,6 @@ Official references: [GNU LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lg
 - certifi 2026.11.20: MPL-2.0.
 - orjson 3.13.0: MPL-2.0 AND (Apache-2.0 OR MIT).
 - tqdm 4.70.1: MPL-2.0 AND MIT.
-- numpy 2.5.5: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 (including separately identified third-party subcomponent license files).
 - aiohttp 3.14.5: Apache-2.0 AND MIT; its wheel includes a separate license for vendored llhttp.
 - cryptography 50.0.2: Apache-2.0 OR BSD-3-Clause.
 - sniffio 1.3.1: MIT OR Apache-2.0.
@@ -178,7 +184,7 @@ The npm dependency tree contains seven packages (two direct dependencies plus fi
 
 1. Do not describe third-party dependencies as MIT merely because Shadow Gateway source is MIT.
 2. When redistributing dependency wheels or a prebuilt .shadow/.venv, retain each package license and NOTICE file from the installed distribution, including bundled subcomponent notices.
-3. For soundfile/lib* components in the current default runtime, complete a target-platform LGPL review and provide the required corresponding source/replacement mechanism before shipping bundled binaries.
+3. For soundfile/lib* components in the optional audio lock, complete a target-platform LGPL review and provide the required corresponding source/replacement mechanism before shipping bundled binaries.
 4. Preserve Apache, BSD, ISC, MIT, PSF, MPL and other upstream notices and meet any source-disclosure obligations for MPL-covered files that are modified and redistributed.
 5. Re-run this inventory whenever requirements.txt, requirements.lock, package-lock.json or the packaged runtime changes.
 

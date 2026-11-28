@@ -28,7 +28,7 @@ Ela não cobre automaticamente conteúdo, marcas, APIs, modelos, dados, SDKs, bi
 
 O runtime gerenciado do Shadow usa uma composição reduzida do proxy aberto do LiteLLM, fixada em `requirements.lock` com hashes. Por padrão, essa composição não instala os pacotes opcionais de migração Prisma/PostgreSQL (`litellm-proxy-extras` e drivers PostgreSQL) nem o sandbox de guardrails de código customizado (`RestrictedPython`). Esses recursos avançados não fazem parte do caminho padrão do Gateway Shadow.
 
-Essa escolha não altera as licenças dos componentes de terceiros que continuam presentes. Cada dependência mantém sua própria licença e seus avisos. Quem decidir adicionar manualmente uma função opcional do LiteLLM também deverá avaliar e cumprir as licenças e condições dos pacotes adicionais que ela exigir.
+Essa escolha não altera as licenças dos componentes de terceiros que continuam presentes. Cada dependência mantém sua própria licença e seus avisos. Quem decidir adicionar manualmente uma função opcional do LiteLLM também deverá avaliar e cumprir as licenças e condições dos pacotes adicionais que ela exigir. O LiteLLM 1.111.0 importa `soundfile` de forma tardia, apenas quando uma rota de áudio precisa dele; por isso, o pacote não faz parte do runtime padrão. As dependências de áudio/transcrição ficam isoladas no `requirements-audio.lock`, com hashes, e não são instaladas pelo setup normal. O wheel Linux do `soundfile` inclui componentes LGPL/BSD; consulte `THIRD_PARTY_NOTICES.md` e cumpra os avisos, a disponibilização de código-fonte e os requisitos de substituição aplicáveis antes de redistribuir um runtime com áudio.
 
 ## Versões publicadas anteriormente
 

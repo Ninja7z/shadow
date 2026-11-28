@@ -1,0 +1,2 @@
+# Optional audio decoding/transcription dependency; not part of the default runtime.
+soundfile==0.14.0

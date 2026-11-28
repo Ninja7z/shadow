@@ -21,6 +21,8 @@
     ".env.example",
     "requirements.txt",
     "requirements.lock",
+    "requirements-audio.lock",
+    "requirements-audio.txt",
     "scripts/deprecate-legacy-versions.mjs",
     "scripts/shadow.py",
     "scripts/smoke_test.py",
