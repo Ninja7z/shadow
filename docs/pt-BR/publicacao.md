@@ -6,11 +6,12 @@ As versões da Shadow usam Trusted Publishing (OIDC do GitHub Actions) e publica
 
 1. Atualize `version` em `package.json` e `package-lock.json` juntos.
 2. Execute `npm test`, a suíte Python, os dois validadores de configuração e `npm pack --dry-run`.
-3. Faça commit do release e envie `main`.
-4. Crie e envie a tag correspondente: `v<versão-do-pacote>` (por exemplo, `v0.1.1`).
-5. O GitHub Actions executa `.github/workflows/publish.yml`. Ele confere se a tag corresponde ao `package.json`, executa as duas suítes e chama `npm stage publish` via OIDC.
-6. Revise o pacote staged no npm, inspecione seu conteúdo e aprove com 2FA. O workflow não possui permissão de publicação direta nem de alteração de dist-tags.
-7. Depois da aprovação, confira a versão pública e a tag `latest`.
+3. Gere o tarball versionado com `npm pack`, inspecione a lista de arquivos, instale-o em um prefixo npm temporário e limpo e valide a versão do CLI, `--help` e `doctor` somente leitura. Não use instalação do registry nesse teste.
+4. Faça commit do release e envie `main`.
+5. Crie e envie a tag correspondente: `v<versão-do-pacote>` (por exemplo, `v0.1.1`).
+6. O GitHub Actions executa `.github/workflows/publish.yml`. Ele confere se a tag corresponde ao `package.json`, executa as duas suítes e chama `npm stage publish` via OIDC.
+7. Revise o pacote staged no npm, inspecione seu conteúdo e aprove com 2FA. O workflow não possui permissão de publicação direta nem de alteração de dist-tags.
+8. Depois da aprovação, confira a versão pública e a tag `latest`.
 
 ## Aviso de atualização para versões antigas
 
