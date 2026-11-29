@@ -32,7 +32,7 @@ This does not change the licenses of third-party components that remain installe
 
 ## Third-party dependency inventory
 
-The current pinned Python and npm dependency inventory, with recorded license metadata and additional notices for bundled components, is published in the repository-root [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Third-party terms remain independent from the Gateway MIT license.
+The current pinned Python and npm dependency inventory, with recorded license metadata and additional notices for bundled components, is published in the repository-root [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). The offline `scripts/validate_third_party_notices.py` gate checks that every core Python, optional audio and npm lock entry has a corresponding versioned row with license evidence. It checks inventory coverage only: it does not parse SPDX expressions, decide license compatibility, verify upstream notices or replace human review of the exact distributed artifacts. Third-party terms remain independent from the Gateway MIT license.
 
 ## Previously published versions
 

@@ -35,6 +35,12 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Test third-party notice inventory validator
+        run: python -m unittest discover -s tests -p test_third_party_notices.py -v
+
+      - name: Verify third-party notices match all dependency locks
+        run: python scripts/validate_third_party_notices.py
+
       - name: Audit npm production dependencies
         run: npm audit --omit=dev
 
