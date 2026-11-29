@@ -491,8 +491,7 @@ test('doctor warns when local chat aliases use the legacy ollama adapter but ign
     fs.writeFileSync(path.join(installDir, '.env'), 'LITELLM_MASTER_KEY=local-test-master-key\n', { mode: 0o600 });
     fs.writeFileSync(path.join(installDir, '.venv', 'bin', 'python'), '', { mode: 0o700 });
     fs.writeFileSync(path.join(installDir, '.venv', 'bin', 'litellm'), '', { mode: 0o700 });
-    fs.writeFileSync(path.join(installDir, '.env'), 'LITELLM_MASTER_KEY=SUPER_SECRET_MUST_NOT_LEAK\n');
-  fs.writeFileSync(path.join(installDir, 'config', 'shadow.yaml'), [
+    fs.writeFileSync(path.join(installDir, 'config', 'shadow.yaml'), [
       'model_list:',
       '  - model_name: shadow-local',
       '    litellm_params:',
@@ -531,8 +530,7 @@ test('doctor does not warn for ollama_chat local chat aliases or ollama embeddin
     fs.writeFileSync(path.join(installDir, '.env'), 'LITELLM_MASTER_KEY=local-test-master-key\n', { mode: 0o600 });
     fs.writeFileSync(path.join(installDir, '.venv', 'bin', 'python'), '', { mode: 0o700 });
     fs.writeFileSync(path.join(installDir, '.venv', 'bin', 'litellm'), '', { mode: 0o700 });
-    fs.writeFileSync(path.join(installDir, '.env'), 'LITELLM_MASTER_KEY=SUPER_SECRET_MUST_NOT_LEAK\n');
-  fs.writeFileSync(path.join(installDir, 'config', 'shadow.yaml'), [
+    fs.writeFileSync(path.join(installDir, 'config', 'shadow.yaml'), [
       'model_list:',
       '  - model_name: shadow-local',
       '    litellm_params:',
@@ -667,8 +665,7 @@ test('status falls back to local aliases when LiteLLM DB-less auth blocks model 
   try {
     fs.mkdirSync(path.join(installDir, 'config'), { recursive: true });
     fs.writeFileSync(path.join(installDir, '.env'), 'LITELLM_MASTER_KEY=test-key\n');
-    fs.writeFileSync(path.join(installDir, '.env'), 'LITELLM_MASTER_KEY=SUPER_SECRET_MUST_NOT_LEAK\n');
-  fs.writeFileSync(path.join(installDir, 'config', 'shadow.yaml'), [
+    fs.writeFileSync(path.join(installDir, 'config', 'shadow.yaml'), [
       'model_list:',
       '  - model_name: shadow-local',
       '    litellm_params: { model: ollama_chat/test }',
