@@ -664,5 +664,34 @@ class OnboardingTests(unittest.TestCase):
         self.assertIn("onboard", result.stdout)
 
 
+class InstallRootResolutionTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Symlink creation may require Windows Developer Mode or elevation.")
+    def test_python_install_root_keeps_lexical_path_and_detects_symlink_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            alias = Path(directory) / "shadow-link"
+            alias.symlink_to(MODULE.parents[1], target_is_directory=True)
+            probe = "\n".join([
+                "import runpy, sys",
+                "namespace = runpy.run_path(sys.argv[1])",
+                "print(namespace['ROOT'])",
+                "try:",
+                "    namespace['read_env']()",
+                "except ValueError as error:",
+                "    print('REFUSED', error)",
+                "else:",
+                "    raise SystemExit('symlinked install root was not refused')",
+            ])
+            result = subprocess.run(
+                [sys.executable, "-c", probe, str(alias / "scripts" / "shadow.py")],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            output = result.stdout.splitlines()
+            self.assertEqual(Path(output[0]), alias)
+            self.assertTrue(output[1].startswith("REFUSED Refusing private file access through a symbolic-link installation root."))
+
+
 if __name__ == "__main__":
     unittest.main()

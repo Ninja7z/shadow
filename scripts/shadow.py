@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.path.abspath(__file__)).parents[1]
 PACKAGE_ROOT = ROOT
 ENV_FILE = ROOT / ".env"
 LOCAL_CONFIG = ROOT / "config" / "shadow.yaml"
