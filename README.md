@@ -59,9 +59,11 @@ Depois da configuração:
 
 ```bash
 shadow-gateway start
+# Em outro terminal, abra o painel local opcional:
+shadow-gateway web-shadow
 ```
 
-Sem instalação global, use `npx shadow-gateway start`. O instalador não instala Ollama ou baixa modelos grandes sem perguntar. Consulte o [guia completo de instalação pelo terminal](docs/pt-BR/instalacao-terminal.md).
+O painel abre em `http://127.0.0.1:4173`, é somente leitura e mostra a saúde do Gateway, o Ollama e os nomes dos aliases configurados. Ele aceita apenas loopback e não expõe credenciais. O terminal continua sendo a interface principal. Sem instalação global, use `npx shadow-gateway start`. O instalador não instala Ollama ou baixa modelos grandes sem perguntar. Consulte o [guia completo de instalação pelo terminal](docs/pt-BR/instalacao-terminal.md).
 
 <details>
 <summary><strong>Instalação a partir do código-fonte (desenvolvedores)</strong></summary>
@@ -387,6 +389,7 @@ Os testes unitários usam fixtures locais e não chamam provedores externos.
 | `package.json` | Pacote npm e executável `shadow`. |
 | `bin/shadow.js` | Launcher de terminal multiplataforma. |
 | `src/installer.js` | Instalador interativo e provisionamento do runtime. |
+| `src/web-shadow.js` e `web-shadow/` | Painel web local, opcional e somente leitura do Gateway. |
 | `docs/assets/shadow-hero*.svg` | Capas vetoriais do projeto em PT-BR e EN. |
 | `docs/pt-BR/instalacao-terminal.md` | Instalação e comandos do CLI npm em português. |
 | `docs/terminal-installation.md` | npm terminal installer and commands in English. |

@@ -59,9 +59,11 @@ After setup:
 
 ```bash
 shadow-gateway start
+# In another terminal, open the optional local dashboard:
+shadow-gateway web-shadow
 ```
 
-Without a global install, use `npx shadow-gateway start`. The installer does not install Ollama or download large models without asking. See the [complete terminal installation guide](docs/terminal-installation.md).
+The dashboard opens at `http://127.0.0.1:4173`. It is read-only and shows Gateway health, Ollama status, and configured alias names. It binds to loopback only and never exposes credentials. The terminal remains the primary interface. Without a global install, use `npx shadow-gateway start`. The installer does not install Ollama or download large models without asking. See the [complete terminal installation guide](docs/terminal-installation.md).
 
 <details>
 <summary><strong>Install from source (developers)</strong></summary>
@@ -387,6 +389,7 @@ Unit tests use local fixtures and do not call external providers.
 | `package.json` | npm package and `shadow` executable. |
 | `bin/shadow.js` | Cross-platform terminal launcher. |
 | `src/installer.js` | Interactive installer and runtime provisioning. |
+| `src/web-shadow.js` and `web-shadow/` | Optional, read-only local Gateway dashboard. |
 | `docs/assets/shadow-hero*.svg` | Portuguese and English vector hero artwork. |
 | `docs/terminal-installation.md` | npm terminal installer and commands in English. |
 | `docs/pt-BR/instalacao-terminal.md` | Instalação e comandos do CLI npm em português. |
