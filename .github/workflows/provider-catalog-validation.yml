@@ -1,4 +1,4 @@
-name: Provider catalog validation
+name: Provider compatibility and protocol E2E
 
 on:
   push:
@@ -11,12 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: provider-catalog-${{ github.workflow }}-${{ github.ref }}
+  group: provider-compatibility-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   resolve:
-    name: Resolve catalog against pinned LiteLLM
+    name: Validate catalog, adapters and protocol bridges
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -41,3 +41,9 @@ jobs:
 
       - name: Validate all catalog routes and policy metadata
         run: "$RUNNER_TEMP/shadow-provider-venv/bin/python scripts/validate_provider_catalog.py"
+
+      - name: Exercise text and function-tool calls for all 12 providers
+        run: "$RUNNER_TEMP/shadow-provider-venv/bin/python tests/provider_adapter_mock_matrix.py"
+
+      - name: Exercise OpenAI and Anthropic client protocol bridges end to end
+        run: SHADOW_LITELLM_EXECUTABLE="$RUNNER_TEMP/shadow-provider-venv/bin/litellm" "$RUNNER_TEMP/shadow-provider-venv/bin/python" tests/provider_protocol_e2e_checks.py
