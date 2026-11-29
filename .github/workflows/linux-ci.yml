@@ -82,3 +82,4 @@ jobs:
           done
           "$RUNNER_TEMP/shadow-install/node_modules/.bin/shadow-gateway" --version
           "$RUNNER_TEMP/shadow-install/node_modules/.bin/shadow-gateway" --help
+          node scripts/verify-packaged-web-shadow.mjs "$RUNNER_TEMP/shadow-install/node_modules/shadow-gateway/bin/shadow.js"
