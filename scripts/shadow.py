@@ -10,8 +10,10 @@ import re
 import secrets
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -77,12 +79,134 @@ def load_yaml(path, default):
 
 def save_yaml_private(path, data):
     import yaml
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+
+    path = Path(path)
+    root = ROOT.resolve()
+    resolved_parent = path.parent.resolve(strict=False)
+    if resolved_parent != root and root not in resolved_parent.parents:
+        raise ValueError("Private configuration must remain inside the Shadow installation.")
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    resolved_parent = path.parent.resolve(strict=True)
+    if resolved_parent != root and root not in resolved_parent.parents:
+        raise ValueError("Private configuration must remain inside the Shadow installation.")
+
+    content = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    supports_directory_relative_io = (
+        os.name != "nt"
+        and os.open in os.supports_dir_fd
+        and os.rename in os.supports_dir_fd
+        and os.unlink in os.supports_dir_fd
+        and hasattr(os, "O_DIRECTORY")
+    )
+
+    if supports_directory_relative_io:
+        directory_flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+        directory_fd = os.open(resolved_parent, directory_flags)
+        temporary_name = None
+        try:
+            try:
+                current = os.stat(path.name, dir_fd=directory_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                current = None
+            if current is not None:
+                if stat.S_ISLNK(current.st_mode):
+                    raise ValueError("Refusing to write private configuration through a symbolic link.")
+                if not stat.S_ISREG(current.st_mode):
+                    raise ValueError("Private configuration target must be a regular file.")
+
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            for _ in range(8):
+                candidate = "." + path.name + "." + secrets.token_hex(8) + ".tmp"
+                try:
+                    descriptor = os.open(candidate, flags, 0o600, dir_fd=directory_fd)
+                    temporary_name = candidate
+                    break
+                except FileExistsError:
+                    continue
+            else:
+                raise FileExistsError("Unable to allocate a private temporary configuration file.")
+
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            # Directory-relative rename pins the checked parent directory and
+            # replaces the target entry itself rather than following a symlink.
+            os.rename(temporary_name, path.name, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+            temporary_name = None
+            try:
+                os.fsync(directory_fd)
+            except OSError:
+                # The file itself is already atomically replaced. Some filesystems
+                # do not support directory fsync; do not report a false write failure.
+                pass
+        finally:
+            if temporary_name is not None:
+                try:
+                    os.unlink(temporary_name, dir_fd=directory_fd)
+                except FileNotFoundError:
+                    pass
+            os.close(directory_fd)
+        return
+
+    # Windows has no directory-relative rename API in Python. Resolve and validate
+    # the parent first, then atomically replace the entry through that real path.
     try:
-        path.chmod(0o600)
-    except OSError:
-        pass
+        current = path.lstat()
+    except FileNotFoundError:
+        current = None
+    if current is not None:
+        if stat.S_ISLNK(current.st_mode):
+            raise ValueError("Refusing to write private configuration through a symbolic link.")
+        if not stat.S_ISREG(current.st_mode):
+            raise ValueError("Private configuration target must be a regular file.")
+
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix="." + path.name + ".",
+        suffix=".tmp",
+        dir=str(resolved_parent),
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_name, resolved_parent / path.name)
+    finally:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+
+
+def protect_existing_yaml_private(path):
+    """Restrict an existing local YAML file without changing its contents."""
+    if os.name == "nt":
+        # Windows ACLs are inherited from the protected installation directory;
+        # chmod mode bits do not provide a meaningful owner-only ACL boundary.
+        return
+
+    path = Path(path)
+    directory_fd = None
+    file_fd = None
+    try:
+        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        directory_fd = os.open(path.parent.resolve(strict=True), directory_flags)
+        file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        if os.open in os.supports_dir_fd:
+            file_fd = os.open(path.name, file_flags, dir_fd=directory_fd)
+        else:
+            file_fd = os.open(path, file_flags)
+        if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+            raise ValueError("The existing local gateway configuration is not a regular file.")
+        os.fchmod(file_fd, 0o600)
+    except OSError as exc:
+        raise ValueError("Unable to securely open the existing local gateway configuration.") from exc
+    finally:
+        if file_fd is not None:
+            os.close(file_fd)
+        if directory_fd is not None:
+            os.close(directory_fd)
 
 
 def local_provider_models(values):
@@ -352,9 +476,21 @@ def save_provider_credentials(payload):
 
 def finish_setup(_):
     values = read_env()
-    cfg = build_config(values)
-    save_yaml_private(LOCAL_CONFIG, cfg)
-    print("Setup concluído. Config local criada e chave mestra gerada.")
+    root = ROOT.resolve()
+    config_parent = LOCAL_CONFIG.parent.resolve(strict=False)
+    if config_parent != root and root not in config_parent.parents:
+        raise ValueError("The local gateway configuration must remain inside the Shadow installation.")
+    if LOCAL_CONFIG.is_symlink():
+        raise ValueError("Refusing to use the local gateway configuration through a symbolic link.")
+    if LOCAL_CONFIG.exists():
+        if not LOCAL_CONFIG.is_file():
+            raise ValueError("The existing local gateway configuration is not a regular file.")
+        protect_existing_yaml_private(LOCAL_CONFIG)
+        print("Configuração local existente preservada. Execute `refresh` para regenerá-la explicitamente a partir do .env e dos provedores locais.")
+    else:
+        cfg = build_config(values)
+        save_yaml_private(LOCAL_CONFIG, cfg)
+        print("Setup concluído. Config local criada e chave mestra gerada.")
     print(f"Provedores remotos ativados: {len(enabled_models(values))}; nenhum é obrigatório.")
     print("Para custo zero: instale Ollama, execute: ollama pull llama3.2:3b")
     print("Depois: python scripts/shadow.py start")

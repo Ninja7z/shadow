@@ -63,6 +63,143 @@ class GeneratedConfigTests(unittest.TestCase):
         self.assertFalse(next(item for item in catalog["providers"] if item["id"] == "openai")["auto_fallback"])
         self.assertFalse(next(item for item in catalog["providers"] if item["id"] == "anthropic")["auto_fallback"])
 
+    def test_finish_setup_preserves_existing_user_gateway_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "config"
+            config_dir.mkdir()
+            env_path = root / ".env"
+            env_path.write_text("LITELLM_MASTER_KEY=local-test-master-key\n", encoding="utf-8")
+            config_path = config_dir / "shadow.yaml"
+            original = """# User-managed local configuration. Keep this exact file during runtime rebuilds.
+model_list:
+  - model_name: shadow-local
+    litellm_params:
+      model: ollama_chat/qwen3.5:4b
+  - model_name: shadow-auto
+    litellm_params:
+      model: ollama_chat/qwen3.5:4b
+  - model_name: my-private-alias
+    litellm_params:
+      model: openai/my-private-model
+      api_base: http://127.0.0.1:9001/v1
+      api_key: os.environ/MY_PRIVATE_API_KEY
+router_settings:
+  num_retries: 7
+"""
+            config_path.write_text(original, encoding="utf-8")
+            output = io.StringIO()
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", config_path), patch.object(shadow, "STARTER", MODULE.parents[1] / "config" / "shadow.example.yaml"), contextlib.redirect_stdout(output):
+                result = shadow.finish_setup(None)
+            self.assertEqual(result, 0)
+            self.assertEqual(config_path.read_text(encoding="utf-8"), original)
+            self.assertIn("preservada", output.getvalue().lower())
+            self.assertIn("refresh", output.getvalue().lower())
+
+    @unittest.skipIf(os.name == "nt", "Windows file ACLs are inherited from the protected installation directory.")
+    def test_finish_setup_restricts_existing_config_permissions_without_rewriting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "config"
+            config_dir.mkdir()
+            env_path = root / ".env"
+            env_path.write_text("LITELLM_MASTER_KEY=local-test-master-key\n", encoding="utf-8")
+            config_path = config_dir / "shadow.yaml"
+            original = "# Keep user comments and values\nmodel_list: []\n"
+            config_path.write_text(original, encoding="utf-8")
+            config_path.chmod(0o644)
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", config_path), contextlib.redirect_stdout(io.StringIO()):
+                result = shadow.finish_setup(None)
+            self.assertEqual(result, 0)
+            self.assertEqual(config_path.read_text(encoding="utf-8"), original)
+            self.assertEqual(config_path.stat().st_mode & 0o777, 0o600)
+
+    def test_finish_setup_generates_config_when_no_user_config_exists(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "config").mkdir()
+            env_path = root / ".env"
+            env_path.write_text("LITELLM_MASTER_KEY=local-test-master-key\n", encoding="utf-8")
+            config_path = root / "config" / "shadow.yaml"
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", config_path), patch.object(shadow, "STARTER", MODULE.parents[1] / "config" / "shadow.example.yaml"):
+                result = shadow.finish_setup(None)
+            self.assertEqual(result, 0)
+            generated = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+            names = [item["model_name"] for item in generated["model_list"]]
+            self.assertIn("shadow-local", names)
+            self.assertIn("shadow-auto", names)
+
+    @unittest.skipIf(os.name == "nt", "Symlink creation may require Windows Developer Mode or elevation.")
+    def test_finish_setup_refuses_existing_symlink_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "install"
+            outside = Path(directory) / "outside.yaml"
+            (root / "config").mkdir(parents=True)
+            outside.write_text("model_list: []\n", encoding="utf-8")
+            config_path = root / "config" / "shadow.yaml"
+            config_path.symlink_to(outside)
+            env_path = root / ".env"
+            env_path.write_text("LITELLM_MASTER_KEY=local-test-master-key\n", encoding="utf-8")
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", config_path):
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    shadow.finish_setup(None)
+            self.assertEqual(outside.read_text(encoding="utf-8"), "model_list: []\n")
+
+    @unittest.skipIf(os.name == "nt", "Symlink creation may require Windows Developer Mode or elevation.")
+    def test_finish_setup_refuses_symlinked_config_directory_outside_install(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "install"
+            outside = Path(directory) / "outside"
+            outside.mkdir()
+            (root / "config").parent.mkdir(parents=True)
+            (outside / "shadow.yaml").write_text("model_list: []\n", encoding="utf-8")
+            (root / "config").symlink_to(outside, target_is_directory=True)
+            env_path = root / ".env"
+            env_path.write_text("LITELLM_MASTER_KEY=local-test-master-key\n", encoding="utf-8")
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", root / "config" / "shadow.yaml"):
+                with self.assertRaisesRegex(ValueError, "inside the Shadow installation"):
+                    shadow.finish_setup(None)
+            self.assertEqual((outside / "shadow.yaml").read_text(encoding="utf-8"), "model_list: []\n")
+
+    def test_private_yaml_writer_refuses_symlink_targets_and_parent_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "install"
+            outside = Path(directory) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            outside_file = outside / "outside.yaml"
+            outside_file.write_text("keep-me", encoding="utf-8")
+            config_dir = root / "config"
+            config_dir.mkdir()
+            file_link = config_dir / "shadow.yaml"
+            file_link.symlink_to(outside_file)
+            with patch.object(shadow, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    shadow.save_yaml_private(file_link, {"model_list": []})
+            self.assertEqual(outside_file.read_text(encoding="utf-8"), "keep-me")
+
+            file_link.unlink()
+            config_dir.rmdir()
+            config_dir.symlink_to(outside, target_is_directory=True)
+            with patch.object(shadow, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "inside the Shadow installation"):
+                    shadow.save_yaml_private(root / "config" / "nested" / "shadow.yaml", {"model_list": []})
+            self.assertFalse((outside / "nested").exists())
+            self.assertFalse((outside / "shadow.yaml").exists())
+
+    def test_private_yaml_writer_uses_atomic_owner_only_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "config"
+            config_dir.mkdir()
+            config_path = config_dir / "shadow.yaml"
+            with patch.object(shadow, "ROOT", root):
+                shadow.save_yaml_private(config_path, {"model_list": [{"model_name": "shadow-local"}]})
+            self.assertEqual(yaml.safe_load(config_path.read_text(encoding="utf-8"))["model_list"][0]["model_name"], "shadow-local")
+            if os.name != "nt":
+                self.assertEqual(config_path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(list(config_dir.glob(".shadow.yaml.*.tmp")), [])
+
     def test_local_only_config_has_no_remote_provider(self):
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
         names = [item["model_name"] for item in config["model_list"]]
@@ -219,11 +356,12 @@ class GeneratedConfigTests(unittest.TestCase):
 class AddProviderWizardTests(unittest.TestCase):
     def test_wizard_keeps_key_out_of_provider_metadata_and_console(self):
         with tempfile.TemporaryDirectory() as directory:
-            env_path = Path(directory) / ".env"
-            providers_path = Path(directory) / "providers.local.yaml"
+            root = Path(directory)
+            env_path = root / ".env"
+            providers_path = root / "providers.local.yaml"
             prompts = ["my-api", "My API", "1", "https://api.example/v1", "vendor/model-x", "free", "n"]
             output = io.StringIO()
-            with patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_PROVIDERS", providers_path), patch("builtins.input", side_effect=prompts), patch("getpass.getpass", return_value="top-secret-key"), contextlib.redirect_stdout(output):
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_PROVIDERS", providers_path), patch("builtins.input", side_effect=prompts), patch("getpass.getpass", return_value="top-secret-key"), contextlib.redirect_stdout(output):
                 result = shadow.add_provider(None)
             self.assertEqual(result, 0)
             self.assertIn("SHADOW_CUSTOM_MY_API_API_KEY=top-secret-key", env_path.read_text(encoding="utf-8"))
@@ -251,10 +389,11 @@ class AddProviderWizardTests(unittest.TestCase):
 
     def test_paid_provider_requires_explicit_sim_confirmation_for_fallback(self):
         with tempfile.TemporaryDirectory() as directory:
-            env_path = Path(directory) / ".env"
-            providers_path = Path(directory) / "providers.local.yaml"
+            root = Path(directory)
+            env_path = root / ".env"
+            providers_path = root / "providers.local.yaml"
             prompts = ["paid-api", "Paid API", "1", "https://api.example/v1", "vendor/model-x", "paid", "SIM"]
-            with patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_PROVIDERS", providers_path), patch("builtins.input", side_effect=prompts), patch("getpass.getpass", return_value="paid-secret"), contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_PROVIDERS", providers_path), patch("builtins.input", side_effect=prompts), patch("getpass.getpass", return_value="paid-secret"), contextlib.redirect_stdout(io.StringIO()):
                 result = shadow.add_provider(None)
             saved = yaml.safe_load(providers_path.read_text(encoding="utf-8"))
             self.assertEqual(result, 0)
@@ -346,7 +485,7 @@ class OnboardingTests(unittest.TestCase):
             python_path = root / "python"
             python_path.write_text("test", encoding="utf-8")
             output = io.StringIO()
-            with patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", config_path), patch.object(shadow, "pybin", return_value=python_path), patch("builtins.input", side_effect=["4", "5"]), contextlib.redirect_stdout(output):
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", config_path), patch.object(shadow, "pybin", return_value=python_path), patch("builtins.input", side_effect=["4", "5"]), contextlib.redirect_stdout(output):
                 result = shadow.onboard(None)
             self.assertEqual(result, 0)
             self.assertIn("http://127.0.0.1:4000/v1", output.getvalue())
@@ -360,7 +499,7 @@ class OnboardingTests(unittest.TestCase):
             env_path.write_text("LITELLM_MASTER_KEY=local-test-key\\n", encoding="utf-8")
             config_path = root / "shadow.yaml"
             output = io.StringIO()
-            with patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", config_path), patch("builtins.input", side_effect=["3"]), patch("getpass.getpass", return_value="gemini-private-test-key"), contextlib.redirect_stdout(output):
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", config_path), patch("builtins.input", side_effect=["3"]), patch("getpass.getpass", return_value="gemini-private-test-key"), contextlib.redirect_stdout(output):
                 result = shadow.configure_catalog_interactively()
             self.assertEqual(result, 0)
             self.assertIn("GEMINI_API_KEY=gemini-private-test-key", env_path.read_text(encoding="utf-8"))

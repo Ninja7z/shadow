@@ -108,7 +108,7 @@ shadow-gateway status
 
 - `doctor` faz um diagnóstico somente de leitura: manifesto do runtime, Python isolado, executável LiteLLM, chave mestra privada, aliases YAML e permissões POSIX dos arquivos secretos. Não instala nem altera arquivos durante o diagnóstico.
 - `doctor --json` emite o schema versão 1, com IDs estáveis de verificações, estados `ok`/`warning`/`error`, disponibilidade do Gateway e status opcional do Ollama. O código de saída é `0` para `ok` ou `warning` e `1` para `error`. O relatório nunca inclui chaves de API, valores do `.env`, credenciais de URLs, query strings ou caminhos locais da instalação.
-- `setup` é o caminho de reparo. Sincroniza arquivos gerenciados e dependências, preservando `.env` e a configuração local dos provedores.
+- `setup` é o caminho de reparo. Sincroniza arquivos gerenciados e dependências, preservando `.env`, `config/shadow.yaml` e `config/providers.local.yaml`. Uma configuração de gateway existente não é regenerada automaticamente; execute `refresh` quando quiser reconstruí-la explicitamente a partir do `.env` e dos metadados dos provedores locais.
 - `status` consulta o health endpoint e o catálogo de modelos. Se o LiteLLM sem banco bloquear a descoberta autenticada, o comando usa os aliases da configuração local e explica como cadastrá-los manualmente.
 - `web-shadow` inicia um painel opcional somente leitura em `http://127.0.0.1:4173`. Ele sempre se vincula ao loopback, rejeita cabeçalhos Host/Origin inesperados e exibe apenas a saúde do Gateway, disponibilidade/quantidade de modelos do Ollama e nomes dos aliases configurados. Nunca retorna credenciais nem a configuração bruta. Encerre com Ctrl+C.
 - `provider add` cadastra uma API própria OpenAI-compatible ou Anthropic Messages.
