@@ -1432,7 +1432,66 @@ export function inspectInstallation(installDir, { platform = process.platform } 
   return checks;
 }
 
-async function runDoctor(installDir) {
+export async function collectDoctorReport(installDir, {
+  platform = process.platform,
+  baseUrl = process.env.SHADOW_BASE_URL || 'http://127.0.0.1:4000',
+  fetchImpl = globalThis.fetch,
+  ollamaCheck = checkOllama,
+} = {}) {
+  const checks = inspectInstallation(installDir, { platform }).map((item) => ({
+    id: item.label.toLowerCase().replace(/[^a-z0-9]+/gu, '_').replace(/^_|_$/gu, ''),
+    label: item.label,
+    status: item.warning ? 'warning' : item.ok ? 'ok' : 'error',
+    ...(item.detail && item.label !== 'Runtime directory' ? { detail: item.detail } : {}),
+  }));
+
+  let gateway = { status: 'offline' };
+  try {
+    const origin = new URL(baseUrl).origin;
+    const response = await fetchImpl(new URL('/health/liveliness', origin).toString(), {
+      signal: AbortSignal.timeout(4000),
+    });
+    gateway = response.ok
+      ? { status: 'online', httpStatus: response.status }
+      : { status: 'offline', httpStatus: response.status };
+  } catch {
+    gateway = { status: 'offline' };
+  }
+
+  let ollama = { status: 'not_installed', modelCount: 0 };
+  try {
+    const result = await ollamaCheck();
+    ollama = result.installed
+      ? result.running
+        ? { status: 'available', modelCount: result.models.length }
+        : { status: 'unavailable', modelCount: 0 }
+      : { status: 'not_installed', modelCount: 0 };
+  } catch {
+    ollama = { status: 'unavailable', modelCount: 0 };
+  }
+
+  const hasErrors = checks.some((item) => item.status === 'error') || gateway.status !== 'online';
+  const hasWarnings = checks.some((item) => item.status === 'warning') || ollama.status === 'unavailable';
+  return {
+    schemaVersion: 1,
+    command: 'doctor',
+    status: hasErrors ? 'error' : hasWarnings ? 'warning' : 'ok',
+    checks,
+    gateway: {
+      ...gateway,
+      // Only expose the origin. Never echo URL credentials, paths, query strings or fragments.
+      endpoint: (() => { try { return new URL(baseUrl).origin; } catch { return 'invalid'; } })(),
+    },
+    ollama,
+  };
+}
+
+async function runDoctor(installDir, { json = false } = {}) {
+  if (json) {
+    const report = await collectDoctorReport(installDir);
+    console.log(JSON.stringify(report, null, 2));
+    return report.status === 'error' ? 1 : 0;
+  }
   const checks = inspectInstallation(installDir);
   for (const item of checks) {
     const detail = item.detail ? ' · ' + item.detail : '';
@@ -1487,6 +1546,9 @@ function printHelp() {
     '  shadow-gateway doctor',
     '    EN: Diagnose the installation, runtime and configuration without repairing them.',
     '    PT: Diagnostica a instalação, o ambiente e as configurações sem fazer reparos.',
+    '  shadow-gateway doctor --json',
+    '    EN: Print a versioned, secret-safe JSON health report for automation.',
+    '    PT: Exibe um relatório JSON versionado e sem segredos para automação.',
     '',
     'PROVIDERS / PROVEDORES',
     '  shadow-gateway provider [list]',
@@ -1602,7 +1664,11 @@ export async function runCli(argv, { packageVersion, packageRoot = PACKAGE_ROOT 
     return 0;
   }
 
-  if (command === 'doctor') return runDoctor(getInstallDir());
+  if (command === 'doctor') {
+    const unsupported = args.filter((arg) => arg !== '--json');
+    if (unsupported.length > 0) throw new Error('Unknown doctor option: ' + unsupported.join(' '));
+    return runDoctor(getInstallDir(), { json: args.includes('--json') });
+  }
   await announceCliUpdate(packageVersion);
   if (command === 'repository' || command === 'shadow-repository') { openExternal(GITHUB_REPO); return 0; }
   if (command === 'feedback' || command === 'shadow-feedback') { openExternal(ISSUES_URL); return 0; }
@@ -1646,6 +1712,7 @@ export async function runCli(argv, { packageVersion, packageRoot = PACKAGE_ROOT 
 
 export const __test__ = {
   getUvPath,
+  collectDoctorReport,
   mergePath,
   withoutInheritedPythonEnv,
   PRIVATE_RUNTIME_FILES,

@@ -101,10 +101,12 @@ O conjunto opcional acrescenta `numpy` e `soundfile` (além de dependências com
 
 ```bash
 shadow-gateway doctor
+shadow-gateway doctor --json
 shadow-gateway status
 ```
 
 - `doctor` faz um diagnóstico somente de leitura: manifesto do runtime, Python isolado, executável LiteLLM, chave mestra privada, aliases YAML e permissões POSIX dos arquivos secretos. Não instala nem altera arquivos durante o diagnóstico.
+- `doctor --json` emite o schema versão 1, com IDs estáveis de verificações, estados `ok`/`warning`/`error`, disponibilidade do Gateway e status opcional do Ollama. O código de saída é `0` para `ok` ou `warning` e `1` para `error`. O relatório nunca inclui chaves de API, valores do `.env`, credenciais de URLs, query strings ou caminhos locais da instalação.
 - `setup` é o caminho de reparo. Sincroniza arquivos gerenciados e dependências, preservando `.env` e a configuração local dos provedores.
 - `status` consulta o health endpoint e o catálogo de modelos. Se o LiteLLM sem banco bloquear a descoberta autenticada, o comando usa os aliases da configuração local e explica como cadastrá-los manualmente.
 - `provider add` cadastra uma API própria OpenAI-compatible ou Anthropic Messages.

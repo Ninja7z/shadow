@@ -22,6 +22,7 @@ import {
   compareVersions,
   checkForCliUpdate,
   inspectInstallation,
+  collectDoctorReport,
   resetManagedRuntime,
   createRuntimeBackup,
   recoverInterruptedInstall,
@@ -188,6 +189,87 @@ test('runtime sync locks down private installation files on POSIX', { skip: proc
     assert.equal(fs.statSync(path.join(installDir, 'config', 'shadow.yaml')).mode & 0o777, 0o600);
   } finally {
     fs.rmSync(packageRoot, { recursive: true, force: true });
+    fs.rmSync(installDir, { recursive: true, force: true });
+  }
+});
+
+test('doctor JSON report is versioned, secret-safe and reports healthy components', async () => {
+  const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-doctor-json-'));
+  const pythonPath = getPythonVenvPath(installDir, process.platform);
+  const litellmPath = path.join(installDir, '.venv', process.platform === 'win32' ? 'Scripts/litellm.exe' : 'bin/litellm');
+  try {
+    fs.mkdirSync(path.dirname(pythonPath), { recursive: true });
+    fs.mkdirSync(path.dirname(litellmPath), { recursive: true });
+    fs.mkdirSync(path.join(installDir, 'config'), { recursive: true });
+    fs.writeFileSync(path.join(installDir, '.shadow-cli.json'), JSON.stringify({ version: '0.2.0' }));
+    fs.writeFileSync(pythonPath, 'python');
+    fs.writeFileSync(litellmPath, 'litellm');
+    fs.writeFileSync(path.join(installDir, '.env'), 'LITELLM_MASTER_KEY=super-secret-test-key-123456\n', { mode: 0o600 });
+    fs.writeFileSync(path.join(installDir, 'config', 'shadow.yaml'), 'model_list:\n  - model_name: shadow-local\n  - model_name: shadow-auto\n', { mode: 0o600 });
+    const report = await collectDoctorReport(installDir, {
+      baseUrl: 'https://user:password@example.test/private/path?token=do-not-print',
+      fetchImpl: async (url) => {
+        assert.equal(url, 'https://example.test/health/liveliness');
+        return { ok: true, status: 200 };
+      },
+      ollamaCheck: async () => ({ installed: true, running: true, models: ['qwen3.5:4b'] }),
+    });
+    assert.equal(report.schemaVersion, 1);
+    assert.equal(report.command, 'doctor');
+    assert.equal(report.status, 'ok');
+    assert.equal(report.gateway.status, 'online');
+    assert.equal(report.gateway.endpoint, 'https://example.test');
+    assert.equal(report.ollama.status, 'available');
+    assert.equal(report.ollama.modelCount, 1);
+    const serialized = JSON.stringify(report);
+    assert.equal(serialized.includes('super-secret-test-key'), false);
+    assert.equal(serialized.includes('password'), false);
+    assert.equal(serialized.includes('do-not-print'), false);
+  } finally {
+    fs.rmSync(installDir, { recursive: true, force: true });
+  }
+});
+
+test('doctor --json CLI emits parseable diagnostics and preserves its failure exit code', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-doctor-json-cli-'));
+  try {
+    const cli = path.resolve('bin/shadow.js');
+    const result = spawnSync(process.execPath, [cli, 'doctor', '--json'], {
+      encoding: 'utf8',
+      timeout: 8000,
+      env: {
+        ...process.env,
+        PATH: '',
+        SHADOW_HOME: home,
+        SHADOW_BASE_URL: 'http://127.0.0.1:1',
+      },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 1);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.schemaVersion, 1);
+    assert.equal(report.command, 'doctor');
+    assert.equal(report.status, 'error');
+    assert.equal(report.gateway.status, 'offline');
+    assert.equal(result.stderr, '');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('doctor JSON report exits unhealthy when Gateway health cannot be reached', async () => {
+  const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-doctor-json-offline-'));
+  try {
+    const report = await collectDoctorReport(installDir, {
+      baseUrl: 'http://127.0.0.1:1',
+      fetchImpl: async () => { throw new Error('connection refused'); },
+      ollamaCheck: async () => ({ installed: false, running: false, models: [] }),
+    });
+    assert.equal(report.status, 'error');
+    assert.equal(report.gateway.status, 'offline');
+    assert.equal(report.ollama.status, 'not_installed');
+    assert.equal(JSON.stringify(report).includes('connection refused'), false);
+  } finally {
     fs.rmSync(installDir, { recursive: true, force: true });
   }
 });
