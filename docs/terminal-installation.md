@@ -101,10 +101,12 @@ The audio set adds `numpy` and `soundfile` (plus any shared pinned dependencies)
 
 ```bash
 shadow-gateway doctor
+shadow-gateway doctor --json
 shadow-gateway status
 ```
 
 - `doctor` performs a read-only diagnosis: runtime manifest, isolated Python and LiteLLM executables, private master key, YAML model aliases and POSIX secret-file permissions. It does not silently install or modify files while diagnosing.
+- `doctor --json` emits schema version 1 with stable check IDs, `ok`/`warning`/`error` status, Gateway liveness and optional Ollama availability. Exit code is `0` for `ok` or `warning`, and `1` for `error`. The report never includes API keys, `.env` values, URL credentials, query strings or local installation paths.
 - `setup` is the repair path. It synchronizes managed runtime files and dependencies while preserving `.env` and local provider configuration.
 - `status` queries the health endpoint and model catalog. If DB-less LiteLLM blocks authenticated catalog discovery, it falls back to aliases in the local config and explains how to enter them manually.
 - `provider add` registers an OpenAI-compatible or Anthropic Messages custom API.

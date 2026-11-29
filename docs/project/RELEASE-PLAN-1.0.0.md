@@ -1,0 +1,41 @@
+# Shadow Gateway 1.0.0 release plan
+
+**Target:** 2026-12-15, 18:00 BRT (UTC-03:00)
+
+**Current published release and starting point:** `shadow-gateway@0.2.0` (the path to 1.0.0 starts here; 0.1.9 is historical)
+
+**Scope:** Shadow Gateway only.
+
+## Product boundary
+
+Shadow Gateway remains a self-hosted, terminal-first multiprovider API gateway. It does not absorb Shadow HUB, Skills, MCP catalogues, tool marketplaces, agent orchestration, or the future Shadow AI product. The 1.0.0 web interface is an optional local control surface for the Gateway, not a new HUB.
+
+## Execution checkpoints
+
+- **Nov 29–Dec 2 — 0.3.x:** provider/client compatibility, OpenAI first and Anthropic second, real local-model tool loops, high-value cross-platform client coverage.
+- **Dec 3–5 — 0.4.x:** reliability and security hardening, structured diagnostics, dependency/CVE triage, redaction and recovery regression tests.
+- **Dec 6–8 — 0.5.x:** terminal UX and packaging freeze, bilingual docs, clean install/update/rollback and npm tarball verification.
+- **Dec 9–12 — 0.9.0:** optional `web-shadow` local-only candidate. Loopback-only by default, no remote exposure by default, no HUB/Skills/MCP features.
+- **Dec 13–14 — 1.0.0-rc:** full cross-platform regression, license/notice review against the actual package, clean tarball install, security and release checklist.
+- **Dec 15 by 18:00 — 1.0.0:** publish only after every gate passes under the user's delegated project authorization; pause only if npm/2FA or another external security control requires direct account-owner confirmation.
+
+## Mandatory release gates
+
+1. Terminal installation, setup, provider configuration, start, status, doctor, update, rollback and recovery work without the web UI.
+2. The optional web UI binds to loopback by default, uses authenticated local actions, validates inputs, protects secrets, and does not create an unauthenticated remote administration surface.
+3. OpenAI-compatible APIs are the primary target; Anthropic Messages is second. Other adapters are documented as separate provider contracts.
+4. No unresolved critical/high security finding, known data-loss bug, or release-blocking regression. Lower findings have a written disposition.
+5. Linux, Windows and macOS CI pass on supported Node versions; clean npm tarball installation and diagnostics pass.
+6. Third-party notices match the exact shipped dependencies and artifacts. MIT covers Shadow-owned Gateway code only; each provider, model, SDK and service retains its own license, terms, commercial permissions, pricing and privacy rules.
+7. npm publish, tag creation and dist-tag mutation are authorized as part of the delegated project execution, but only after every release gate passes. Pause only for a mandatory external confirmation (for example, npm 2FA) that the account owner must complete.
+
+## Daily operating rules
+
+- Start from the published `0.2.0` baseline. References to `0.1.9` describe the historical artifact/license only, never the current release.
+- Routine project changes, PR creation/updates/merges, CI monitoring, local validation and release preparation are delegated; do not interrupt for routine approvals.
+
+- Prefer small, reviewable PRs with deterministic tests and a clear rollback path.
+- Never claim a mock upstream test is a live provider test.
+- Never claim a client/model/OS combination is supported without recorded evidence.
+- Do not add features outside the Gateway boundary to meet the deadline.
+- If a release gate is not met, surface the blocker immediately; the date is a target, not permission to ship known unsafe behavior.
