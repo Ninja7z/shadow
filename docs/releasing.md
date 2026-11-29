@@ -9,7 +9,7 @@ Shadow releases use npm Trusted Publishing (GitHub Actions OIDC) and npm staged 
 3. Verify the lock without changing the current environment: `uv pip install --python <shadow-python> --dry-run --require-hashes -r requirements.lock`.
 4. Run `python scripts/validate_third_party_notices.py` to verify every pinned Python core/audio and npm dependency version has a matching row in `THIRD_PARTY_NOTICES.md`. This is a coverage check only; it does not interpret license compatibility or replace inspection of upstream license/NOTICE files and bundled binaries.
 5. Run `npm test`, the Python unit suite, both configuration validators, the safe smoke test, and `npm pack --dry-run`.
-6. Build the actual versioned tarball with `npm pack`, inspect its file list, install that tarball into a clean temporary npm prefix, and verify the installed CLI version, `--help`, and read-only `doctor`. Do not use a registry install for this check.
+6. Build the actual versioned tarball with `npm pack`, inspect its file list, install that tarball into a clean temporary npm prefix, and verify the installed CLI version, `--help`, and read-only `doctor`. In Linux CI, also run `node scripts/verify-packaged-web-shadow.mjs <installed-package>/bin/shadow.js` to exercise the installed dashboard, Host/Origin protections, loopback-only probes, secret filtering and GET/HEAD-only route policy. Do not use a registry install for this check.
 7. Commit the release and push `main`.
 8. Create and push the matching tag: `v<package-version>` (for example, `v0.1.1`).
 9. GitHub Actions runs `.github/workflows/publish.yml`. It verifies that the tag matches `package.json`, runs both test suites, and calls `npm stage publish` with OIDC.
