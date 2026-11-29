@@ -727,6 +727,173 @@ test('doctor inspects configuration and private permissions without exposing sec
   }
 });
 
+test('runCore refuses a symlinked Python entry point before executing it', {
+  skip: process.platform === 'win32',
+}, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-run-core-script-link-'));
+  const installDir = path.join(root, 'install');
+  const outside = path.join(root, 'outside-shadow.py');
+  try {
+    fs.mkdirSync(path.join(installDir, '.venv', 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(installDir, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(installDir, '.venv', 'bin', 'python'), 'not executed');
+    fs.writeFileSync(outside, 'outside sentinel');
+    fs.symlinkSync(outside, path.join(installDir, 'scripts', 'shadow.py'));
+
+    await assert.rejects(
+      __test__.runCore(installDir, ['--help']),
+      /entry point is missing or contains an unsafe path/u,
+    );
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'outside sentinel');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('runCore refuses a symlinked managed Python executable before launching it', {
+  skip: process.platform === 'win32',
+}, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-run-core-python-link-'));
+  const installDir = path.join(root, 'install');
+  const outside = path.join(root, 'outside-python');
+  try {
+    fs.mkdirSync(path.join(installDir, '.venv', 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(installDir, 'scripts'), { recursive: true });
+    fs.writeFileSync(outside, 'outside python sentinel');
+    fs.writeFileSync(path.join(installDir, 'scripts', 'shadow.py'), 'print("must not run")');
+    fs.symlinkSync(outside, path.join(installDir, '.venv', 'bin', 'python'));
+
+    await assert.rejects(
+      __test__.runCore(installDir, ['--help']),
+      /Python environment is missing or contains an unsafe path/u,
+    );
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'outside python sentinel');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('runCore refuses a hard-linked managed Python executable before launching it', {
+  skip: process.platform === 'win32',
+}, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-run-core-python-hardlink-'));
+  const installDir = path.join(root, 'install');
+  const outside = path.join(root, 'outside-python');
+  try {
+    fs.mkdirSync(path.join(installDir, '.venv', 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(installDir, 'scripts'), { recursive: true });
+    fs.writeFileSync(outside, 'external python sentinel');
+    fs.writeFileSync(path.join(installDir, 'scripts', 'shadow.py'), 'print("must not run")');
+    fs.linkSync(outside, path.join(installDir, '.venv', 'bin', 'python'));
+
+    await assert.rejects(
+      __test__.runCore(installDir, ['--help']),
+      /Python environment is missing or contains an unsafe path/u,
+    );
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'external python sentinel');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('provider catalog reader refuses a symlinked catalog file', {
+  skip: process.platform === 'win32',
+}, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-catalog-link-'));
+  const installDir = path.join(root, 'install');
+  const outside = path.join(root, 'outside-catalog.yaml');
+  try {
+    fs.mkdirSync(path.join(installDir, 'config'), { recursive: true });
+    fs.writeFileSync(outside, 'providers: []\n');
+    fs.symlinkSync(outside, path.join(installDir, 'config', 'providers.catalog.yaml'));
+
+    await assert.rejects(
+      __test__.readCatalog(installDir),
+      /symbolic link/u,
+    );
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'providers: []\n');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('managed private file reader refuses files with external hard links', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-private-hardlink-'));
+  const installDir = path.join(root, 'install');
+  const outside = path.join(root, 'outside.env');
+  try {
+    fs.mkdirSync(installDir, { recursive: true });
+    fs.writeFileSync(outside, 'LITELLM_MASTER_KEY=hard-link-secret\n');
+    fs.linkSync(outside, path.join(installDir, '.env'));
+
+    assert.throws(
+      () => __test__.readManagedTextFile(installDir, '.env'),
+      /single-link regular file/u,
+    );
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'LITELLM_MASTER_KEY=hard-link-secret\n');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Doctor and Status refuse symlinked private environment and gateway configuration files', {
+  skip: process.platform === 'win32',
+}, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-private-read-links-'));
+  const installDir = path.join(root, 'install');
+  const outsideEnv = path.join(root, 'outside.env');
+  const outsideConfig = path.join(root, 'outside-shadow.yaml');
+  const originalFetch = globalThis.fetch;
+  const originalLog = console.log;
+  const originalWarn = console.warn;
+  const requests = [];
+  try {
+    fs.mkdirSync(path.join(installDir, 'config'), { recursive: true });
+    fs.mkdirSync(path.join(installDir, '.venv', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(installDir, '.shadow-cli.json'), JSON.stringify({ packageVersion: '0.2.0' }));
+    fs.writeFileSync(path.join(installDir, '.venv', 'bin', 'python'), '');
+    fs.writeFileSync(path.join(installDir, '.venv', 'bin', 'litellm'), '');
+    fs.writeFileSync(outsideEnv, 'LITELLM_MASTER_KEY=external-secret-do-not-read\n');
+    fs.writeFileSync(outsideConfig, 'model_list:\n  - model_name: shadow-local\n    litellm_params: {}\n  - model_name: shadow-auto\n    litellm_params: {}\n');
+    fs.symlinkSync(outsideEnv, path.join(installDir, '.env'));
+    fs.symlinkSync(outsideConfig, path.join(installDir, 'config', 'shadow.yaml'));
+
+    const checks = inspectInstallation(installDir);
+    assert.equal(checks.find((item) => item.label === 'Private environment').ok, false);
+    assert.equal(checks.find((item) => item.label === 'Local master key').ok, false);
+    assert.equal(checks.find((item) => item.label === 'Gateway configuration').ok, false);
+    assert.deepEqual(getConfiguredAliases(installDir), []);
+
+    globalThis.fetch = async (url, options = {}) => {
+      requests.push({ url: String(url), authorization: options.headers?.Authorization || null });
+      return { ok: true, status: 200 };
+    };
+    console.log = () => {};
+    console.warn = () => {};
+    assert.equal(await showStatus(installDir), 0);
+    assert.equal(requests.length, 1, 'Status must not query /v1/models with a credential read through a symlink');
+    assert.equal(requests[0].url.endsWith('/health/liveliness'), true);
+    assert.equal(requests[0].authorization, null);
+
+    const doctor = await collectDoctorReport(installDir, {
+      fetchImpl: async () => ({ ok: true, status: 200 }),
+      ollamaCheck: async () => ({ installed: false, running: false, models: [] }),
+    });
+    assert.equal(doctor.checks.find((item) => item.id === 'private_environment').status, 'error');
+    assert.equal(doctor.checks.find((item) => item.id === 'gateway_configuration').status, 'error');
+    assert.equal(JSON.stringify(doctor).includes('external-secret-do-not-read'), false);
+    assert.equal(fs.readFileSync(outsideEnv, 'utf8'), 'LITELLM_MASTER_KEY=external-secret-do-not-read\n');
+    assert.match(fs.readFileSync(outsideConfig, 'utf8'), /shadow-local/u);
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.log = originalLog;
+    console.warn = originalWarn;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('doctor warns when local chat aliases use the legacy ollama adapter but ignores embeddings routes', { skip: process.platform === 'win32' }, () => {
   const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-doctor-ollama-adapter-'));
   try {
