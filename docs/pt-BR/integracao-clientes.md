@@ -143,6 +143,16 @@ cn --config ~/.continue/config.yaml -p "Explique este projeto sem alterar arquiv
 
 No modo headless, ferramentas que exigem aprovação ficam desabilitadas, a menos que sejam liberadas explicitamente. Autorize somente as ferramentas necessárias, por exemplo `--allow Bash`, e apenas em um workspace onde os comandos permitidos sejam seguros.
 
+Para o Continue CLI 1.5.47 com o modelo local Ollama `qwen3.5:4b` pelo runtime LiteLLM 1.111.0 fixado no Shadow Gateway, adicione esta opção específica ao modelo ao usar chamadas de ferramentas:
+
+~~~yaml
+    requestOptions:
+      extraBodyProperties:
+        think: false
+~~~
+
+Isso evita que a rota Qwen testada pare depois do resultado da ferramenta sem produzir uma resposta final do assistente. É uma configuração específica para Qwen/Ollama, não uma exigência universal para todos os provedores e modelos. O runtime exato passou tanto no teste determinístico de streaming/tool loop quanto no teste real com Qwen local.
+
 ### Kilo Code
 
 1. Abra Settings → Providers → Custom provider.

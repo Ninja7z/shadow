@@ -201,6 +201,16 @@ cn --config ~/.continue/config.yaml -p "Explain this project without changing fi
 
 In headless mode, tools that require approval are excluded unless you explicitly allow them. Grant only the tools needed for the task, for example `--allow Bash`, and only in a workspace where the permitted commands are safe.
 
+For Continue CLI 1.5.47 with local Ollama `qwen3.5:4b` through Shadow Gateway's pinned LiteLLM 1.111.0 runtime, add this model-specific request option when using tool calls:
+
+~~~yaml
+    requestOptions:
+      extraBodyProperties:
+        think: false
+~~~
+
+This prevents the tested Qwen route from stopping after a tool result without a final assistant turn. It is a Qwen/Ollama-specific compatibility setting, not a universal requirement for every provider or model. The exact runtime passed both a deterministic streaming tool-loop test and a real local-Qwen CLI tool-loop test.
+
 
 ### Kilo Code
 
