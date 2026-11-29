@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer, request as httpRequest } from 'node:http';
 import crypto from 'node:crypto';
 import { getDeprecationPlan, LEGACY_VERSION_RANGE, LEGACY_PACKAGE_SPEC, buildLegacyDeprecationMessage, parseWebAuthChallenge, pollWebAuthToken, sanitizeNpmEnvironment } from '../scripts/deprecate-legacy-versions.mjs';
@@ -487,6 +487,86 @@ test('web-shadow accepts only its documented port option and rejects remote bind
   assert.throws(() => parseWebShadowArgs(['--host', '0.0.0.0']), /always binds to 127\.0\.0\.1/u);
   assert.throws(() => parseWebShadowArgs(['--port', '0']), /between 1 and 65535/u);
   assert.throws(() => parseWebShadowArgs(['--port', '65536']), /between 1 and 65535/u);
+});
+
+test('web-shadow ignores environment variables that request a non-loopback bind', async () => {
+  const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-web-host-env-'));
+  const names = ['HOST', 'WEB_SHADOW_HOST', 'SHADOW_WEB_HOST', 'BIND_ADDRESS'];
+  const previous = new Map(names.map((name) => [name, process.env[name]]));
+  try {
+    for (const name of names) process.env[name] = '0.0.0.0';
+    await withWebShadowServer({ installDir }, async (_base, address) => {
+      assert.equal(address.address, '127.0.0.1');
+    });
+  } finally {
+    for (const name of names) {
+      if (previous.get(name) === undefined) delete process.env[name];
+      else process.env[name] = previous.get(name);
+    }
+    fs.rmSync(installDir, { recursive: true, force: true });
+  }
+});
+
+test('web-shadow process shuts down cleanly after SIGTERM', async () => {
+  const installDir = createWebShadowFixture();
+  const reservation = createServer();
+  let child;
+  try {
+    await new Promise((resolve, reject) => {
+      reservation.once('error', reject);
+      reservation.listen(0, '127.0.0.1', resolve);
+    });
+    const { port } = reservation.address();
+    await new Promise((resolve, reject) => reservation.close((error) => error ? reject(error) : resolve()));
+
+    child = spawn(process.execPath, [path.resolve('bin/shadow.js'), 'web-shadow', '--port', String(port)], {
+      cwd: process.cwd(),
+      env: { ...process.env, SHADOW_HOME: installDir, SHADOW_BASE_URL: 'http://127.0.0.1:1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+
+    const exitPromise = new Promise((resolve) => {
+      child.once('exit', (code, signal) => resolve({ code, signal }));
+    });
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('web-shadow did not report successful startup: ' + output)), 5000);
+      child.stdout.on('data', () => {
+        if (output.includes('Press Ctrl+C to stop.')) {
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+      child.once('error', (error) => {
+        clearTimeout(timeout);
+        reject(error);
+      });
+      child.once('exit', (code, signal) => {
+        clearTimeout(timeout);
+        reject(new Error('web-shadow exited before startup (code=' + code + ', signal=' + signal + '): ' + output));
+      });
+    });
+
+    child.kill('SIGTERM');
+    let timeout;
+    const outcome = await Promise.race([
+      exitPromise,
+      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('web-shadow did not stop after SIGTERM')), 3000); }),
+    ]);
+    clearTimeout(timeout);
+    assert.deepEqual(outcome, { code: 0, signal: null }, 'web-shadow should close its listener and exit normally');
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL');
+      await new Promise((resolve) => child.once('exit', resolve));
+    }
+    if (reservation.listening) await new Promise((resolve) => reservation.close(resolve));
+    fs.rmSync(installDir, { recursive: true, force: true });
+  }
 });
 
 test('web-shadow binds loopback and serves a secret-safe read-only status API', async () => {
