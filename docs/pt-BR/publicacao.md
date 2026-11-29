@@ -5,11 +5,11 @@ As versões da Shadow usam Trusted Publishing (OIDC do GitHub Actions) e publica
 ## Checklist de release
 
 1. Atualize `version` em `package.json` e `package-lock.json` juntos.
-2. Execute `npm test`, a suíte Python, os dois validadores de configuração e `npm pack --dry-run`.
-3. Gere o tarball versionado com `npm pack`, inspecione a lista de arquivos, instale-o em um prefixo npm temporário e limpo e valide a versão do CLI, `--help` e `doctor` somente leitura. Não use instalação do registry nesse teste.
-4. Faça commit do release e envie `main`.
-5. Crie e envie a tag correspondente: `v<versão-do-pacote>` (por exemplo, `v0.1.1`).
-6. O GitHub Actions executa `.github/workflows/publish.yml`. Ele confere se a tag corresponde ao `package.json`, executa as duas suítes e chama `npm stage publish` via OIDC.
+2. Execute `npm test`, a suíte Python, os validadores de configuração e de avisos de terceiros, os audits npm/Python e as verificações do catálogo/protocolos dos 12 provedores.
+3. Gere o tarball versionado com `npm pack`, inspecione a lista de arquivos, instale-o em um prefixo npm temporário e limpo e valide todos os shims do CLI, a versão, `--help` e `doctor --json` somente leitura. No Linux, execute também `node scripts/verify-packaged-web-shadow.mjs <pacote-instalado>/bin/shadow.js` para testar a interface empacotada, o bind real em loopback, Host/Origin, CSP, filtros de segredo e rotas somente GET/HEAD. Não instale o pacote em teste a partir do registry.
+4. Faça commit do release e envie `main`. O workflow reutilizável `.github/workflows/release-gates.yml` precisa passar no candidato antes da tag.
+5. Crie e envie a tag correspondente: `v<versão-do-pacote>` (por exemplo, `v1.0.0`).
+6. O GitHub Actions executa `.github/workflows/publish.yml`, que chama novamente o mesmo workflow de release, confere se a tag corresponde ao `package.json` e só então executa `npm stage publish` via OIDC.
 7. Revise o pacote staged no npm, inspecione seu conteúdo e aprove com 2FA. O workflow não possui permissão de publicação direta nem de alteração de dist-tags.
 8. Depois da aprovação, confira a versão pública e a tag `latest`.
 

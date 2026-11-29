@@ -9,10 +9,10 @@ Shadow releases use npm Trusted Publishing (GitHub Actions OIDC) and npm staged 
 3. Verify the lock without changing the current environment: `uv pip install --python <shadow-python> --dry-run --require-hashes -r requirements.lock`.
 4. Run `python scripts/validate_third_party_notices.py` to verify every pinned Python core/audio and npm dependency version has a matching row in `THIRD_PARTY_NOTICES.md`. This is a coverage check only; it does not interpret license compatibility or replace inspection of upstream license/NOTICE files and bundled binaries.
 5. Run `npm test`, the Python unit suite, both configuration validators, the safe smoke test, and `npm pack --dry-run`.
-6. Build the actual versioned tarball with `npm pack`, inspect its file list, install that tarball into a clean temporary npm prefix, and verify the installed CLI version, `--help`, and read-only `doctor`. In Linux CI, also run `node scripts/verify-packaged-web-shadow.mjs <installed-package>/bin/shadow.js` to exercise the installed dashboard, Host/Origin protections, loopback-only probes, secret filtering and GET/HEAD-only route policy. Do not use a registry install for this check.
-7. Commit the release and push `main`.
-8. Create and push the matching tag: `v<package-version>` (for example, `v0.1.1`).
-9. GitHub Actions runs `.github/workflows/publish.yml`. It verifies that the tag matches `package.json`, runs both test suites, and calls `npm stage publish` with OIDC.
+6. Build the actual versioned tarball with `npm pack`, inspect its file list, install that tarball into a clean temporary npm prefix, and verify every installed CLI shim, package version, `--help`, and read-only `doctor`. In Linux CI, also run `node scripts/verify-packaged-web-shadow.mjs <installed-package>/bin/shadow.js` to exercise the installed dashboard, its real loopback socket, Host/Origin protections, secret filtering and GET/HEAD-only route policy. Do not install the package under test from the registry.
+7. Commit the release and push `main`. The reusable `.github/workflows/release-gates.yml` must pass on the release candidate before tagging: it repeats npm/Python advisory audits, third-party notice coverage, complete Node/Python suites, pinned LiteLLM catalog/provider/protocol tests, configuration validation and clean tarball/CLI/web diagnostics.
+8. Create and push the matching tag: `v<package-version>` (for example, `v1.0.0`).
+9. GitHub Actions runs `.github/workflows/publish.yml`, which calls the same release-gates workflow again and verifies that the tag matches `package.json`. Only after those gates pass does it call `npm stage publish` with OIDC.
 10. Review the staged package in npm, inspect its contents, and approve it with 2FA. The staged workflow does not have direct-publish or dist-tag permissions.
 11. Verify the live version and `latest` dist-tag after approval.
 

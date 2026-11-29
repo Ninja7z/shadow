@@ -27,7 +27,7 @@ Shadow Gateway remains a self-hosted, terminal-first multiprovider API gateway. 
 4. No unresolved critical/high security finding, known data-loss bug, or release-blocking regression. Lower findings have a written disposition.
 5. Linux, Windows and macOS CI pass on supported Node versions; clean npm tarball installation and diagnostics pass.
 6. Third-party notices match the exact shipped dependencies and artifacts. CI must verify that every version in the core Python lock, optional audio additions and npm lock has a matching versioned notice row. This inventory check does not approve license terms: review upstream license files and bundled binary notices for the exact artifacts, including LGPL source/replaceability requirements before redistributing optional audio. MIT covers Shadow-owned Gateway code only; each provider, model, SDK and service retains its own license, terms, commercial permissions, pricing and privacy rules.
-7. npm publish, tag creation and dist-tag mutation are authorized as part of the delegated project execution, but only after every release gate passes. Pause only for a mandatory external confirmation (for example, npm 2FA) that the account owner must complete.
+7. The reusable `release-gates.yml` must pass on the release branch and is invoked again by `publish.yml` for the exact version tag; the tag must match `package.json`. Only after every audit, test, provider, packaging, diagnostic and license-inventory gate passes may the workflow run `npm stage publish`. Direct publication and dist-tag changes are not automated. Review/approval in npm (including mandatory 2FA) remains an account-owner action.
 
 ## Daily operating rules
 
