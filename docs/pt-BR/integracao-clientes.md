@@ -113,6 +113,8 @@ models:
     model: shadow-auto
     apiBase: http://127.0.0.1:4000/v1
     apiKey: ${{ secrets.LITELLM_MASTER_KEY }}
+    capabilities:
+      - tool_use
     roles:
       - chat
       - edit
@@ -126,6 +128,20 @@ LITELLM_MASTER_KEY=sua-chave-mestra-local
 ~~~
 
 O Continue resolve secrets.* a partir dos arquivos .env suportados por ele. Não dependa apenas de export no terminal ao usar a extensão dentro do editor.
+
+O Continue CLI (`cn`) usa o mesmo config.yaml. Inicie uma sessão interativa com:
+
+~~~bash
+cn --config ~/.continue/config.yaml
+~~~
+
+Para uma tarefa única sem interface interativa, use `-p`:
+
+~~~bash
+cn --config ~/.continue/config.yaml -p "Explique este projeto sem alterar arquivos"
+~~~
+
+No modo headless, ferramentas que exigem aprovação ficam desabilitadas, a menos que sejam liberadas explicitamente. Autorize somente as ferramentas necessárias, por exemplo `--allow Bash`, e apenas em um workspace onde os comandos permitidos sejam seguros.
 
 ### Kilo Code
 
@@ -233,6 +249,8 @@ python scripts/shadow.py validate
 - [OpenCode: Providers](https://opencode.ai/docs/providers)
 - [Cline: OpenAI Compatible](https://docs.cline.bot/provider-config/openai-compatible)
 - [Continue: OpenAI-compatible providers](https://docs.continue.dev/customize/model-providers/top-level/openai)
+ - [Continue CLI: Configuration](https://docs.continue.dev/cli/configuration)
+ - [Continue CLI: Headless mode and tool permissions](https://docs.continue.dev/cli/headless-mode)
 - [Kilo Code: OpenAI Compatible](https://kilo.ai/docs/ai-providers/openai-compatible)
 - [Aider: OpenAI-compatible APIs](https://aider.chat/docs/llms/openai-compat.html)
 - [Claude Code: Environment settings](https://docs.anthropic.com/en/docs/claude-code/settings)
