@@ -169,6 +169,251 @@ test('runtime update replaces managed files but never overwrites local credentia
   }
 });
 
+test('runtime sync refuses symlinked parent directories before copying files outside the install', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-runtime-parent-symlink-'));
+  const packageRoot = path.join(root, 'package');
+  const installDir = path.join(root, 'install');
+  const external = path.join(root, 'external');
+  try {
+    for (const relative of RUNTIME_FILES) {
+      const source = path.join(packageRoot, relative);
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.writeFileSync(source, 'package:' + relative);
+    }
+    fs.mkdirSync(installDir, { recursive: true });
+    fs.mkdirSync(external, { recursive: true });
+    const outside = path.join(external, 'shadow.py');
+    fs.writeFileSync(outside, 'external sentinel');
+    fs.symlinkSync(external, path.join(installDir, 'scripts'), 'dir');
+
+    assert.throws(
+      () => copyRuntime(packageRoot, installDir, '0.2.0'),
+      /symbolic link/u,
+    );
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'external sentinel');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('runtime sync refuses symlinked runtime files instead of following their targets', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-runtime-file-symlink-'));
+  const packageRoot = path.join(root, 'package');
+  const installDir = path.join(root, 'install');
+  const external = path.join(root, 'external');
+  try {
+    for (const relative of RUNTIME_FILES) {
+      const source = path.join(packageRoot, relative);
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.writeFileSync(source, 'package:' + relative);
+    }
+    fs.mkdirSync(path.join(installDir, 'scripts'), { recursive: true });
+    fs.mkdirSync(external, { recursive: true });
+    const outside = path.join(external, 'shadow.py');
+    fs.writeFileSync(outside, 'external sentinel');
+    fs.symlinkSync(outside, path.join(installDir, 'scripts', 'shadow.py'));
+
+    assert.throws(
+      () => copyRuntime(packageRoot, installDir, '0.2.0'),
+      /symbolic link/u,
+    );
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'external sentinel');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('runtime sync refuses a symlinked install root', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-runtime-root-symlink-'));
+  const packageRoot = path.join(root, 'package');
+  const realInstall = path.join(root, 'real-install');
+  const linkedInstall = path.join(root, 'linked-install');
+  try {
+    for (const relative of RUNTIME_FILES) {
+      const source = path.join(packageRoot, relative);
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.writeFileSync(source, 'package:' + relative);
+    }
+    fs.mkdirSync(realInstall, { recursive: true });
+    fs.symlinkSync(realInstall, linkedInstall, 'dir');
+
+    assert.throws(
+      () => copyRuntime(packageRoot, linkedInstall, '0.2.0'),
+      /symbolic link/u,
+    );
+    assert.equal(fs.existsSync(path.join(realInstall, 'scripts', 'shadow.py')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('runtime manifest promotion never follows a pre-existing temporary symlink', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-runtime-manifest-symlink-'));
+  const packageRoot = path.join(root, 'package');
+  const installDir = path.join(root, 'install');
+  const outside = path.join(root, 'external-manifest.tmp');
+  try {
+    for (const relative of RUNTIME_FILES) {
+      const source = path.join(packageRoot, relative);
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.writeFileSync(source, 'package:' + relative);
+    }
+    fs.mkdirSync(installDir, { recursive: true });
+    fs.writeFileSync(outside, 'external sentinel');
+    fs.symlinkSync(outside, path.join(installDir, '.shadow-cli.json.tmp'));
+
+    assert.doesNotThrow(() => copyRuntime(packageRoot, installDir, '0.2.0'));
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'external sentinel');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(installDir, '.shadow-cli.json'), 'utf8')).packageVersion, '0.2.0');
+    assert.equal(fs.lstatSync(path.join(installDir, '.shadow-cli.json.tmp')).isSymbolicLink(), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('install state writes ignore a pre-existing temporary symlink', { skip: process.platform === 'win32' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-state-temp-symlink-'));
+  const outside = path.join(root, 'outside-state.tmp');
+  const installDir = path.join(root, 'install');
+  try {
+    fs.mkdirSync(installDir, { recursive: true });
+    fs.writeFileSync(outside, 'external sentinel');
+    fs.symlinkSync(outside, path.join(installDir, '.shadow-install-state.json.tmp'));
+
+    __test__.writeInstallState(path.join(installDir, '.shadow-install-state.json'), { status: 'updating' });
+
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'external sentinel');
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(path.join(installDir, '.shadow-install-state.json'), 'utf8')),
+      { status: 'updating' },
+    );
+    assert.equal(fs.lstatSync(path.join(installDir, '.shadow-install-state.json.tmp')).isSymbolicLink(), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('managed runtime reset refuses a symlinked cache parent without deleting outside data', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-reset-cache-symlink-'));
+  const installDir = path.join(root, 'install');
+  const external = path.join(root, 'external');
+  try {
+    fs.mkdirSync(installDir, { recursive: true });
+    fs.mkdirSync(path.join(external, 'shadow-installer'), { recursive: true });
+    fs.writeFileSync(path.join(external, 'shadow-installer', 'sentinel'), 'keep outside');
+    fs.symlinkSync(external, path.join(installDir, '.cache'), 'dir');
+
+    assert.throws(() => resetManagedRuntime(installDir), /symbolic link/u);
+    assert.equal(fs.readFileSync(path.join(external, 'shadow-installer', 'sentinel'), 'utf8'), 'keep outside');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('runtime rollback refuses symlinked destination parents before restoring outside the install', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-restore-parent-symlink-'));
+  const packageRoot = path.join(root, 'package');
+  const installDir = path.join(root, 'install');
+  const external = path.join(root, 'external');
+  try {
+    for (const relative of RUNTIME_FILES) {
+      const source = path.join(packageRoot, relative);
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.writeFileSync(source, 'package:' + relative);
+    }
+    copyRuntime(packageRoot, installDir, '0.1.0');
+    createRuntimeBackup(installDir, '0.1.0', '0.2.0');
+    fs.mkdirSync(external, { recursive: true });
+    fs.writeFileSync(path.join(external, 'shadow.py'), 'external sentinel');
+    fs.rmSync(path.join(installDir, 'scripts'), { recursive: true, force: true });
+    fs.symlinkSync(external, path.join(installDir, 'scripts'), 'dir');
+
+    assert.throws(() => recoverInterruptedInstall(installDir), /symbolic link/u);
+    assert.equal(fs.readFileSync(path.join(external, 'shadow.py'), 'utf8'), 'external sentinel');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('uv bootstrap refuses a symlinked managed executable before executing it', {
+  skip: process.platform === 'win32',
+}, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-uv-executable-symlink-'));
+  const installDir = path.join(root, 'install');
+  const external = path.join(root, 'external-uv');
+  try {
+    fs.mkdirSync(path.join(installDir, 'bin'), { recursive: true });
+    fs.writeFileSync(external, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    fs.symlinkSync(external, path.join(installDir, 'bin', 'uv'));
+
+    await assert.rejects(
+      __test__.ensureUv(installDir, { env: { PATH: '' } }),
+      /symbolic link/u,
+    );
+    assert.equal(fs.readFileSync(external, 'utf8'), '#!/bin/sh\nexit 0\n');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('runtime recovery refuses a symlinked rollback directory', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-rollback-root-symlink-'));
+  const packageRoot = path.join(root, 'package');
+  const installDir = path.join(root, 'install');
+  const external = path.join(root, 'external-backup');
+  try {
+    for (const relative of RUNTIME_FILES) {
+      const source = path.join(packageRoot, relative);
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.writeFileSync(source, 'package:' + relative);
+    }
+    copyRuntime(packageRoot, installDir, '0.1.0');
+    createRuntimeBackup(installDir, '0.1.0', '0.2.0');
+    fs.renameSync(path.join(installDir, '.shadow-rollback'), external);
+    fs.symlinkSync(external, path.join(installDir, '.shadow-rollback'), 'dir');
+
+    assert.throws(() => recoverInterruptedInstall(installDir), /symbolic link/u);
+    assert.equal(fs.readFileSync(path.join(external, 'scripts', 'shadow.py'), 'utf8'), 'package:scripts/shadow.py');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('install state writes refuse a symlinked final destination', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-state-destination-symlink-'));
+  const installDir = path.join(root, 'install');
+  const outside = path.join(root, 'outside-state.json');
+  try {
+    fs.mkdirSync(installDir, { recursive: true });
+    fs.writeFileSync(outside, '{"status":"external"}');
+    fs.symlinkSync(outside, path.join(installDir, '.shadow-install-state.json'));
+
+    assert.throws(
+      () => __test__.writeInstallState(path.join(installDir, '.shadow-install-state.json'), { status: 'updating' }),
+      /symbolic link/u,
+    );
+    assert.equal(fs.readFileSync(outside, 'utf8'), '{"status":"external"}');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('runtime sync locks down private installation files on POSIX', { skip: process.platform === 'win32' }, () => {
   const packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-package-permissions-'));
   const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-install-permissions-'));
@@ -1069,6 +1314,24 @@ test('runtime update rollback restores the previous runtime generation and keeps
   } finally {
     fs.rmSync(installDir, { recursive: true, force: true });
     fs.rmSync(packageRoot, { recursive: true, force: true });
+  }
+});
+
+test('install lock refuses a symlinked lock file without reading or changing its target', {
+  skip: process.platform === 'win32',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-lock-symlink-'));
+  const installDir = path.join(root, 'install');
+  const outside = path.join(root, 'outside-lock.json');
+  try {
+    fs.mkdirSync(installDir, { recursive: true });
+    fs.writeFileSync(outside, JSON.stringify({ pid: 1, hostname: os.hostname(), startedAt: 'external' }));
+    fs.symlinkSync(outside, path.join(installDir, '.shadow-install.lock'));
+
+    assert.throws(() => acquireInstallLock(installDir), /symbolic link/u);
+    assert.equal(fs.readFileSync(outside, 'utf8'), JSON.stringify({ pid: 1, hostname: os.hostname(), startedAt: 'external' }));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

@@ -140,28 +140,144 @@ function securePrivatePaths(installDir) {
   if (manifest) fs.chmodSync(manifest, 0o600);
 }
 
-export function copyRuntime(packageRoot, installDir, packageVersion, { force = false, onCopyFile } = {}) {
-  const manifestPath = path.join(installDir, '.shadow-cli.json');
-  let previousVersion = null;
+function ensureRealInstallRoot(installDir) {
+  const root = path.resolve(installDir);
+  let rootInfo;
   try {
-    previousVersion = JSON.parse(fs.readFileSync(manifestPath, 'utf8')).packageVersion || null;
-  } catch {
-    // New installation or an incomplete previous manifest.
+    rootInfo = fs.lstatSync(root);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+    rootInfo = fs.lstatSync(root);
+  }
+  if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) {
+    throw new Error('Refusing to use a symbolic link or non-directory as the Shadow installation root.');
+  }
+  return root;
+}
+
+function getSafeManagedEntry(installRoot, relative, { createParents = true } = {}) {
+  const root = path.resolve(installRoot);
+  let rootInfo;
+  try { rootInfo = fs.lstatSync(root); }
+  catch { throw new Error('Shadow managed directory is missing or inaccessible: ' + root); }
+  if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) {
+    throw new Error('Refusing to access a managed path through a symbolic link or non-directory root.');
+  }
+
+  const segments = relative.split(/[\\/]/u);
+  if (!segments.length || segments.some((segment) => !segment || segment === '.' || segment === '..')) {
+    throw new Error('Refusing an unsafe managed runtime path: ' + relative);
+  }
+
+  let parent = root;
+  for (let index = 0; index < segments.length - 1; index += 1) {
+    const candidate = path.join(parent, segments[index]);
+    let info;
+    try {
+      info = fs.lstatSync(candidate);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      if (!createParents) {
+        return { destination: path.join(candidate, ...segments.slice(index + 1)), exists: false, stat: null };
+      }
+      try { fs.mkdirSync(candidate, { mode: 0o700 }); }
+      catch (mkdirError) { if (mkdirError.code !== 'EEXIST') throw mkdirError; }
+      info = fs.lstatSync(candidate);
+    }
+    if (!info.isDirectory() || info.isSymbolicLink()) {
+      throw new Error('Refusing to access managed path through a symbolic link: ' + relative);
+    }
+    parent = candidate;
+  }
+
+  const destination = path.join(parent, segments.at(-1));
+  try {
+    const info = fs.lstatSync(destination);
+    if (info.isSymbolicLink()) {
+      throw new Error('Refusing to access a managed path through a symbolic link: ' + relative);
+    }
+    return { destination, exists: true, stat: info };
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return { destination, exists: false, stat: null };
+  }
+}
+
+function getSafeRuntimeDestination(installRoot, relative) {
+  const entry = getSafeManagedEntry(installRoot, relative);
+  if (entry.exists && !entry.stat.isFile()) {
+    throw new Error('Managed runtime target is not a regular file: ' + relative);
+  }
+  return { destination: entry.destination, exists: entry.exists };
+}
+
+function ensureSafeManagedDirectory(installRoot, relative) {
+  const entry = getSafeManagedEntry(installRoot, relative);
+  if (entry.exists && !entry.stat.isDirectory()) {
+    throw new Error('Managed directory target is not a directory: ' + relative);
+  }
+  if (!entry.exists) {
+    fs.mkdirSync(entry.destination, { mode: 0o700 });
+    const verified = getSafeManagedEntry(installRoot, relative, { createParents: false });
+    if (!verified.exists || !verified.stat.isDirectory()) {
+      throw new Error('Managed directory could not be created safely: ' + relative);
+    }
+  }
+  return entry.destination;
+}
+
+function removeSafeManagedEntry(installRoot, relative) {
+  const entry = getSafeManagedEntry(installRoot, relative, { createParents: false });
+  if (!entry.exists) return false;
+  if (!entry.stat.isFile() && !entry.stat.isDirectory()) {
+    throw new Error('Refusing to remove a non-regular managed path: ' + relative);
+  }
+  fs.rmSync(entry.destination, { recursive: entry.stat.isDirectory(), force: true });
+  return true;
+}
+
+function copyFileAtomically(source, destination) {
+  const temporary = path.join(
+    path.dirname(destination),
+    '.' + path.basename(destination) + '.' + process.pid + '.' + crypto.randomBytes(8).toString('hex') + '.tmp',
+  );
+  try {
+    fs.copyFileSync(source, temporary, fs.constants.COPYFILE_EXCL);
+    fs.renameSync(temporary, destination);
+  } finally {
+    fs.rmSync(temporary, { force: true });
+  }
+}
+
+export function copyRuntime(packageRoot, installDir, packageVersion, { force = false, onCopyFile } = {}) {
+  const root = ensureRealInstallRoot(installDir);
+  const manifestPath = path.join(root, '.shadow-cli.json');
+  const manifestTarget = getSafeRuntimeDestination(root, '.shadow-cli.json');
+  let previousVersion = null;
+  if (manifestTarget.exists) {
+    try {
+      previousVersion = JSON.parse(fs.readFileSync(manifestPath, 'utf8')).packageVersion || null;
+    } catch {
+      // New installation or an incomplete previous manifest.
+    }
   }
   const changed = force || previousVersion !== packageVersion;
-  fs.mkdirSync(installDir, { recursive: true, mode: 0o700 });
   let copied = 0;
 
   for (const relative of RUNTIME_FILES) {
     const source = path.join(packageRoot, relative);
-    if (!fs.existsSync(source)) {
-      throw new Error('The npm package is incomplete. Missing runtime file: ' + relative);
+    let sourceInfo;
+    try { sourceInfo = fs.lstatSync(source); }
+    catch { throw new Error('The npm package is incomplete. Missing runtime file: ' + relative); }
+    if (!sourceInfo.isFile() || sourceInfo.isSymbolicLink()) {
+      throw new Error('The npm package contains a non-regular runtime file: ' + relative);
     }
-    const destination = path.join(installDir, relative);
-    if (!changed && fs.existsSync(destination)) continue;
-    if (PRIVATE_RUNTIME_FILES.has(relative) && fs.existsSync(destination)) continue;
-    fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
-    fs.copyFileSync(source, destination);
+
+    const target = getSafeRuntimeDestination(root, relative);
+    if (!changed && target.exists) continue;
+    if (PRIVATE_RUNTIME_FILES.has(relative) && target.exists) continue;
+    copyFileAtomically(source, target.destination);
     copied += 1;
     onCopyFile?.(relative);
   }
@@ -171,10 +287,8 @@ export function copyRuntime(packageRoot, installDir, packageVersion, { force = f
     packageVersion,
     runtimeUpdatedAt: new Date().toISOString(),
   };
-  const tempPath = manifestPath + '.tmp';
-  fs.writeFileSync(tempPath, JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(tempPath, manifestPath);
-  securePrivatePaths(installDir);
+  writeFileAtomically(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 0o600);
+  securePrivatePaths(root);
   return { changed, copied, previousVersion, manifestPath };
 }
 
@@ -506,15 +620,17 @@ export function cleanupStaleUvTempDirs({
 
 export async function ensureUv(installDir, { env = process.env } = {}) {
   cleanupStaleUvTempDirs();
-  const privateUv = getUvPath(installDir);
-  if (fs.existsSync(privateUv)) return { path: privateUv, installed: false };
+  const root = ensureRealInstallRoot(installDir);
+  const privateRelative = process.platform === 'win32' ? 'bin/uv.exe' : 'bin/uv';
+  const privateTarget = getSafeRuntimeDestination(root, privateRelative);
+  const privateUv = privateTarget.destination;
+  if (privateTarget.exists) return { path: privateUv, installed: false };
   const existing = findExecutable('uv', env);
   if (existing) return { path: existing, installed: false };
   if (!['linux', 'darwin', 'win32'].includes(process.platform)) {
     throw new Error('Automatic uv installation is not supported on ' + process.platform + '.');
   }
-  const binDir = path.join(installDir, 'bin');
-  fs.mkdirSync(binDir, { recursive: true, mode: 0o700 });
+  const binDir = ensureSafeManagedDirectory(root, 'bin');
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-uv-'));
   const windows = process.platform === 'win32';
   const installerPath = path.join(tempDir, windows ? 'install-uv.ps1' : 'install-uv.sh');
@@ -546,8 +662,8 @@ export async function ensureUv(installDir, { env = process.env } = {}) {
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
-  const installedPath = getUvPath(installDir);
-  if (fs.existsSync(installedPath)) return { path: installedPath, installed: true };
+  const installedTarget = getSafeRuntimeDestination(root, privateRelative);
+  if (installedTarget.exists) return { path: installedTarget.destination, installed: true };
   const discovered = findExecutable('uv', mergePath(env, binDir));
   if (!discovered) throw new Error('uv installer finished but the uv executable was not found.');
   return { path: discovered, installed: true };
@@ -822,17 +938,13 @@ function managedRuntimePaths(installDir) {
 }
 
 export function resetManagedRuntime(installDir) {
-  const root = path.resolve(installDir);
+  const root = ensureRealInstallRoot(installDir);
   const paths = managedRuntimePaths(root);
   // Deliberately narrow: never remove .env, config/, user data, Ollama models,
   // the shared uv cache, or files outside the exact Shadow-managed paths.
-  for (const target of [paths.venv, paths.cache]) {
-    if (path.dirname(target) !== root && !target.startsWith(root + path.sep)) {
-      throw new Error('Refusing to clean a path outside the Shadow installation.');
-    }
-    fs.rmSync(target, { recursive: true, force: true });
-  }
-  fs.mkdirSync(path.dirname(paths.cache), { recursive: true, mode: 0o700 });
+  removeSafeManagedEntry(root, '.venv');
+  removeSafeManagedEntry(root, '.cache/shadow-installer');
+  ensureSafeManagedDirectory(root, '.cache');
   return paths;
 }
 
@@ -842,40 +954,92 @@ async function isRuntimeHealthy(venvPython) {
   return result.code === 0;
 }
 
+function writeFileAtomically(destination, content, mode = 0o600) {
+  const parent = path.dirname(destination);
+  let parentInfo;
+  try { parentInfo = fs.lstatSync(parent); }
+  catch { throw new Error('Refusing to write a managed file inside a missing or inaccessible directory.'); }
+  if (!parentInfo.isDirectory() || parentInfo.isSymbolicLink()) {
+    throw new Error('Refusing to write a managed file through a symbolic link or non-directory.');
+  }
+
+  try {
+    const targetInfo = fs.lstatSync(destination);
+    if (targetInfo.isSymbolicLink()) {
+      throw new Error('Refusing to replace a managed file through a symbolic link.');
+    }
+    if (!targetInfo.isFile()) {
+      throw new Error('Managed file target is not a regular file.');
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+
+  const temporary = path.join(
+    parent,
+    '.' + path.basename(destination) + '.' + process.pid + '.' + crypto.randomBytes(8).toString('hex') + '.tmp',
+  );
+  let descriptor;
+  try {
+    descriptor = fs.openSync(temporary, 'wx', mode);
+    fs.writeFileSync(descriptor, content);
+    fs.fsyncSync(descriptor);
+    fs.closeSync(descriptor);
+    descriptor = undefined;
+    fs.renameSync(temporary, destination);
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+    fs.rmSync(temporary, { force: true });
+  }
+}
+
 function writeInstallState(statePath, state) {
-  const tempPath = statePath + '.tmp';
-  fs.writeFileSync(tempPath, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(tempPath, statePath);
+  writeFileAtomically(statePath, JSON.stringify(state, null, 2) + '\n', 0o600);
 }
 
 export function createRuntimeBackup(installDir, previousVersion, packageVersion, { onBackupFile, onVenvMoved } = {}) {
-  const paths = managedRuntimePaths(installDir);
-  fs.rmSync(paths.rollbackTemp, { recursive: true, force: true });
-  fs.mkdirSync(paths.rollbackTemp, { recursive: true, mode: 0o700 });
+  const root = ensureRealInstallRoot(installDir);
+  const paths = managedRuntimePaths(root);
+  removeSafeManagedEntry(root, '.shadow-rollback.tmp');
+  const rollbackTemp = ensureSafeManagedDirectory(root, '.shadow-rollback.tmp');
   const existingFiles = [];
+
   for (const relative of MANAGED_RUNTIME_FILES) {
-    const source = path.join(installDir, relative);
-    if (!fs.existsSync(source)) continue;
-    const destination = path.join(paths.rollbackTemp, relative);
-    fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
-    fs.copyFileSync(source, destination);
+    const source = getSafeManagedEntry(root, relative, { createParents: false });
+    if (!source.exists) continue;
+    if (!source.stat.isFile()) throw new Error('Managed runtime source is not a regular file: ' + relative);
+    const destination = getSafeRuntimeDestination(rollbackTemp, relative);
+    copyFileAtomically(source.destination, destination.destination);
     existingFiles.push(relative);
     onBackupFile?.(relative);
   }
-  const manifestPath = path.join(installDir, '.shadow-cli.json');
-  const hadManifest = fs.existsSync(manifestPath);
-  if (hadManifest) fs.copyFileSync(manifestPath, path.join(paths.rollbackTemp, '.shadow-cli.json'));
-  const venvPath = paths.venv;
-  const hadVenv = fs.existsSync(venvPath);
+
+  const manifestSource = getSafeRuntimeDestination(root, '.shadow-cli.json');
+  const hadManifest = manifestSource.exists;
+  if (hadManifest) {
+    const manifestBackup = getSafeRuntimeDestination(rollbackTemp, '.shadow-cli.json');
+    copyFileAtomically(manifestSource.destination, manifestBackup.destination);
+  }
+
+  const venvSource = getSafeManagedEntry(root, '.venv', { createParents: false });
+  if (venvSource.exists && !venvSource.stat.isDirectory()) {
+    throw new Error('The managed Python environment is not a regular directory.');
+  }
+  const hadVenv = venvSource.exists;
   const metadata = { previousVersion, packageVersion, existingFiles, hadManifest, hadVenv };
-  fs.writeFileSync(path.join(paths.rollbackTemp, 'backup.json'), JSON.stringify(metadata, null, 2) + '\n', { mode: 0o600 });
+  const metadataPath = getSafeRuntimeDestination(rollbackTemp, 'backup.json');
+  writeFileAtomically(metadataPath.destination, JSON.stringify(metadata, null, 2) + '\n', 0o600);
+
   if (hadVenv) {
-    fs.renameSync(venvPath, path.join(paths.rollbackTemp, '.venv'));
+    const backupVenv = getSafeManagedEntry(rollbackTemp, '.venv', { createParents: false });
+    if (backupVenv.exists) throw new Error('Rollback backup already contains a Python environment.');
+    fs.renameSync(venvSource.destination, backupVenv.destination);
     onVenvMoved?.();
   }
+
   try {
-    fs.rmSync(paths.rollback, { recursive: true, force: true });
-    fs.renameSync(paths.rollbackTemp, paths.rollback);
+    removeSafeManagedEntry(root, '.shadow-rollback');
+    fs.renameSync(rollbackTemp, paths.rollback);
     writeInstallState(paths.state, {
       status: 'updating',
       packageVersion,
@@ -886,97 +1050,133 @@ export function createRuntimeBackup(installDir, previousVersion, packageVersion,
     return metadata;
   } catch (error) {
     try {
-      if (fs.existsSync(paths.rollback)) restoreRuntimeBackup(installDir);
-      else if (fs.existsSync(path.join(paths.rollbackTemp, '.venv')) && !fs.existsSync(paths.venv)) {
-        fs.renameSync(path.join(paths.rollbackTemp, '.venv'), paths.venv);
+      const rollbackEntry = getSafeManagedEntry(root, '.shadow-rollback', { createParents: false });
+      if (rollbackEntry.exists) {
+        restoreRuntimeBackup(root);
+      } else {
+        const tempVenv = getSafeManagedEntry(rollbackTemp, '.venv', { createParents: false });
+        const currentVenv = getSafeManagedEntry(root, '.venv', { createParents: false });
+        if (tempVenv.exists && !currentVenv.exists) fs.renameSync(tempVenv.destination, currentVenv.destination);
+        removeSafeManagedEntry(root, '.shadow-rollback.tmp');
       }
-      fs.rmSync(paths.rollbackTemp, { recursive: true, force: true });
     } catch { /* Keep any recoverable backup on disk for the next invocation. */ }
     throw error;
   }
 }
 
 export function restoreRuntimeBackup(installDir, { onRestoreStep } = {}) {
-  const paths = managedRuntimePaths(installDir);
-  if (!fs.existsSync(paths.rollback)) return false;
-  const metadataPath = path.join(paths.rollback, 'backup.json');
-  const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
-  const existing = new Set(metadata.existingFiles || []);
+  const root = ensureRealInstallRoot(installDir);
+  const paths = managedRuntimePaths(root);
+  const rollbackEntry = getSafeManagedEntry(root, '.shadow-rollback', { createParents: false });
+  if (!rollbackEntry.exists) return false;
+  if (!rollbackEntry.stat.isDirectory()) {
+    throw new Error('The managed runtime rollback backup is not a regular directory.');
+  }
+  const rollbackRoot = rollbackEntry.destination;
+  const metadataFile = getSafeRuntimeDestination(rollbackRoot, 'backup.json');
+  if (!metadataFile.exists) throw new Error('Rollback backup metadata is missing.');
+  const metadata = JSON.parse(fs.readFileSync(metadataFile.destination, 'utf8'));
+  const existing = new Set(Array.isArray(metadata.existingFiles) ? metadata.existingFiles : []);
+
   for (const relative of MANAGED_RUNTIME_FILES) {
-    const destination = path.join(installDir, relative);
-    const backup = path.join(paths.rollback, relative);
-    if (existing.has(relative)) {
-      if (!fs.existsSync(backup)) throw new Error('Rollback backup is incomplete: ' + relative);
-      fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
-      fs.copyFileSync(backup, destination);
-    } else {
-      fs.rmSync(destination, { force: true });
+    const shouldExist = existing.has(relative);
+    const destination = getSafeManagedEntry(root, relative, { createParents: shouldExist });
+    if (destination.exists && !destination.stat.isFile()) {
+      throw new Error('Managed runtime destination is not a regular file: ' + relative);
+    }
+    if (shouldExist) {
+      const backup = getSafeRuntimeDestination(rollbackRoot, relative);
+      if (!backup.exists) throw new Error('Rollback backup is incomplete: ' + relative);
+      copyFileAtomically(backup.destination, destination.destination);
+    } else if (destination.exists) {
+      fs.rmSync(destination.destination, { force: true });
     }
     onRestoreStep?.('runtime-file', relative);
   }
 
-  const manifestPath = path.join(installDir, '.shadow-cli.json');
-  const backupManifest = path.join(paths.rollback, '.shadow-cli.json');
+  const manifestTarget = getSafeRuntimeDestination(root, '.shadow-cli.json');
+  const backupManifest = getSafeRuntimeDestination(rollbackRoot, '.shadow-cli.json');
   if (metadata.hadManifest) {
-    if (!fs.existsSync(backupManifest)) throw new Error('Rollback backup is missing the previous runtime manifest.');
-    fs.copyFileSync(backupManifest, manifestPath);
-  } else {
-    fs.rmSync(manifestPath, { force: true });
+    if (!backupManifest.exists) throw new Error('Rollback backup is missing the previous runtime manifest.');
+    copyFileAtomically(backupManifest.destination, manifestTarget.destination);
+  } else if (manifestTarget.exists) {
+    fs.rmSync(manifestTarget.destination, { force: true });
   }
   onRestoreStep?.('manifest');
 
+  const currentVenv = getSafeManagedEntry(root, '.venv', { createParents: false });
+  const backupVenv = getSafeManagedEntry(rollbackRoot, '.venv', { createParents: false });
   if (metadata.hadVenv) {
-    const backupVenv = path.join(paths.rollback, '.venv');
-    if (fs.existsSync(backupVenv)) {
-      fs.rmSync(paths.venv, { recursive: true, force: true });
-      fs.renameSync(backupVenv, paths.venv);
-    } else if (!fs.existsSync(paths.venv)) {
+    if (backupVenv.exists) {
+      if (!backupVenv.stat.isDirectory()) throw new Error('Rollback backup Python environment is not a directory.');
+      if (currentVenv.exists) {
+        if (!currentVenv.stat.isDirectory()) throw new Error('Current managed Python environment is not a directory.');
+        fs.rmSync(currentVenv.destination, { recursive: true, force: true });
+      }
+      fs.renameSync(backupVenv.destination, currentVenv.destination);
+    } else if (!currentVenv.exists) {
       throw new Error('Rollback backup is missing the previous Python environment.');
     }
-  } else {
-    fs.rmSync(paths.venv, { recursive: true, force: true });
+  } else if (currentVenv.exists) {
+    if (!currentVenv.stat.isDirectory()) throw new Error('Current managed Python environment is not a directory.');
+    fs.rmSync(currentVenv.destination, { recursive: true, force: true });
   }
   onRestoreStep?.('venv');
 
-  securePrivatePaths(installDir);
+  securePrivatePaths(root);
   writeInstallState(paths.state, { status: 'rolled_back', restoredAt: new Date().toISOString() });
   try {
-    fs.rmSync(paths.rollback, { recursive: true, force: true });
-    fs.rmSync(paths.rollbackTemp, { recursive: true, force: true });
-    fs.rmSync(paths.state, { force: true });
-    fs.rmSync(paths.state + '.tmp', { force: true });
+    removeSafeManagedEntry(root, '.shadow-rollback');
+    removeSafeManagedEntry(root, '.shadow-rollback.tmp');
+    removeSafeManagedEntry(root, INSTALL_STATE_FILE);
+    removeSafeManagedEntry(root, INSTALL_STATE_FILE + '.tmp');
   } catch { /* The rolled_back marker makes cleanup resumable on the next run. */ }
   return true;
 }
 
 export function recoverInterruptedInstall(installDir) {
-  const paths = managedRuntimePaths(installDir);
+  const root = ensureRealInstallRoot(installDir);
+  const paths = managedRuntimePaths(root);
+  const stateFile = getSafeRuntimeDestination(root, INSTALL_STATE_FILE);
   let state = null;
-  try { state = JSON.parse(fs.readFileSync(paths.state, 'utf8')); } catch { /* Missing or legacy marker. */ }
+  if (stateFile.exists) {
+    try { state = JSON.parse(fs.readFileSync(stateFile.destination, 'utf8')); }
+    catch { /* Missing or legacy marker. */ }
+  }
+  const rollback = getSafeManagedEntry(root, '.shadow-rollback', { createParents: false });
+  const rollbackTemp = getSafeManagedEntry(root, '.shadow-rollback.tmp', { createParents: false });
+  if ((rollback.exists && !rollback.stat.isDirectory()) || (rollbackTemp.exists && !rollbackTemp.stat.isDirectory())) {
+    throw new Error('Managed runtime recovery state is not a regular directory.');
+  }
+
   if (state?.status === 'committed' || state?.status === 'rolled_back') {
     // A crash during backup cleanup must never try to restore a partially
     // deleted generation after the new generation was committed/restored.
-    fs.rmSync(paths.rollback, { recursive: true, force: true });
-    fs.rmSync(paths.rollbackTemp, { recursive: true, force: true });
-    fs.rmSync(paths.state, { force: true });
-    fs.rmSync(paths.state + '.tmp', { force: true });
+    removeSafeManagedEntry(root, '.shadow-rollback');
+    removeSafeManagedEntry(root, '.shadow-rollback.tmp');
+    removeSafeManagedEntry(root, INSTALL_STATE_FILE);
+    removeSafeManagedEntry(root, INSTALL_STATE_FILE + '.tmp');
     return { recovered: true, rolledBack: state.status === 'rolled_back' };
   }
-  if (fs.existsSync(paths.rollback)) {
-    restoreRuntimeBackup(installDir);
+  if (rollback.exists) {
+    restoreRuntimeBackup(root);
     return { recovered: true, rolledBack: true };
   }
   // A legacy marker without a rollback generation came from the older
   // clean-rebuild installer. Rebuild it safely rather than trusting partial files.
-  if (fs.existsSync(paths.state)) {
-    fs.rmSync(paths.state, { force: true });
-    fs.rmSync(paths.state + '.tmp', { force: true });
+  if (stateFile.exists) {
+    removeSafeManagedEntry(root, INSTALL_STATE_FILE);
+    removeSafeManagedEntry(root, INSTALL_STATE_FILE + '.tmp');
     return { recovered: true, rolledBack: false };
   }
-  if (fs.existsSync(paths.rollbackTemp)) {
-    const tempVenv = path.join(paths.rollbackTemp, '.venv');
-    if (fs.existsSync(tempVenv) && !fs.existsSync(paths.venv)) fs.renameSync(tempVenv, paths.venv);
-    fs.rmSync(paths.rollbackTemp, { recursive: true, force: true });
+  if (rollbackTemp.exists) {
+    const tempVenv = getSafeManagedEntry(rollbackTemp.destination, '.venv', { createParents: false });
+    const currentVenv = getSafeManagedEntry(root, '.venv', { createParents: false });
+    if (tempVenv.exists) {
+      if (!tempVenv.stat.isDirectory()) throw new Error('Interrupted backup Python environment is not a directory.');
+      if (!currentVenv.exists) fs.renameSync(tempVenv.destination, currentVenv.destination);
+    }
+    removeSafeManagedEntry(root, '.shadow-rollback.tmp');
   }
   return { recovered: false, rolledBack: false };
 }
@@ -1103,8 +1303,9 @@ async function installCoreDependenciesLocked(installDir, packageRoot, packageVer
 
 
 export function acquireInstallLock(installDir) {
-  const paths = managedRuntimePaths(installDir);
-  fs.mkdirSync(installDir, { recursive: true, mode: 0o700 });
+  const root = ensureRealInstallRoot(installDir);
+  const paths = managedRuntimePaths(root);
+  getSafeManagedEntry(root, '.shadow-install.lock', { createParents: false });
   const lockInfo = { pid: process.pid, hostname: os.hostname(), startedAt: new Date().toISOString() };
   let fd;
   try {
@@ -1143,8 +1344,10 @@ export function acquireInstallLock(installDir) {
   fs.closeSync(fd);
   return () => {
     try {
-      const current = JSON.parse(fs.readFileSync(paths.lock, 'utf8'));
-      if (current.pid === lockInfo.pid && current.startedAt === lockInfo.startedAt) fs.rmSync(paths.lock, { force: true });
+      const currentFile = getSafeRuntimeDestination(root, '.shadow-install.lock');
+      if (!currentFile.exists) return;
+      const current = JSON.parse(fs.readFileSync(currentFile.destination, 'utf8'));
+      if (current.pid === lockInfo.pid && current.startedAt === lockInfo.startedAt) fs.rmSync(currentFile.destination, { force: true });
     } catch { /* The lock may already have been recovered or removed. */ }
   };
 }
@@ -1735,4 +1938,6 @@ export const __test__ = {
   getManagedRegularFile,
   installCoreDependenciesLocked,
   INSTALL_STATE_FILE,
+  writeInstallState,
+  ensureUv,
 };
