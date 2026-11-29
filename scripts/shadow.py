@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import getpass
 import json
 import os
@@ -18,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
+PACKAGE_ROOT = ROOT
 ENV_FILE = ROOT / ".env"
 LOCAL_CONFIG = ROOT / "config" / "shadow.yaml"
 STARTER = ROOT / "config" / "shadow.example.yaml"
@@ -27,39 +29,254 @@ VENV = ROOT / ".venv"
 WINDOWS = os.name == "nt"
 
 
-def read_env():
-    values = {}
-    if ENV_FILE.exists():
-        for raw in ENV_FILE.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            if line.startswith("export "):
-                line = line[7:].lstrip()
-            k, v = line.split("=", 1)
-            raw_value = v.strip()
-            if raw_value and raw_value[0] in {"'", '\"'}:
+def _private_parent(path, *, create_parents=False):
+    root = Path(os.path.abspath(ROOT))
+    try:
+        root_info = root.lstat()
+    except OSError as exc:
+        raise ValueError("The Shadow installation root is unavailable for private file access.") from exc
+    if not stat.S_ISDIR(root_info.st_mode) or stat.S_ISLNK(root_info.st_mode):
+        raise ValueError("Refusing private file access through a symbolic-link installation root.")
+
+    target = Path(os.path.abspath(path))
+    try:
+        relative = target.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Private files must remain inside the Shadow installation.") from exc
+    if not relative.parts:
+        raise ValueError("A private file path is required.")
+
+    parent = root
+    for segment in relative.parts[:-1]:
+        candidate = parent / segment
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            if not create_parents:
+                return None, relative.name
+            try:
+                candidate.mkdir(mode=0o700)
+            except FileExistsError:
+                pass
+            info = candidate.lstat()
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            raise ValueError("Private files must remain inside the Shadow installation; symbolic link parents are not allowed.")
+        parent = candidate
+    return parent, relative.name
+
+
+def read_private_text(path, *, missing_ok=False):
+    parent, name = _private_parent(path)
+    if parent is None:
+        if missing_ok:
+            return None
+        raise FileNotFoundError(str(path))
+
+    if (
+        os.name != "nt"
+        and os.open in os.supports_dir_fd
+        and hasattr(os, "O_DIRECTORY")
+        and hasattr(os, "O_NOFOLLOW")
+    ):
+        directory_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        file_fd = None
+        try:
+            try:
+                file_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory_fd)
+            except FileNotFoundError:
+                if missing_ok:
+                    return None
+                raise
+            except OSError as exc:
+                if exc.errno == errno.ELOOP:
+                    raise ValueError("Refusing to read a private file through a symbolic link.") from exc
+                raise
+            info = os.fstat(file_fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+                raise ValueError("Private file target must be a regular file with a single link.")
+            with os.fdopen(file_fd, "r", encoding="utf-8") as handle:
+                file_fd = None
+                return handle.read()
+        finally:
+            if file_fd is not None:
+                os.close(file_fd)
+            os.close(directory_fd)
+
+    target = parent / name
+    try:
+        info = target.lstat()
+    except FileNotFoundError:
+        if missing_ok:
+            return None
+        raise
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+        raise ValueError("Private file target must be a regular file with a single link.")
+    return target.read_text(encoding="utf-8")
+
+
+def write_private_text(path, content):
+    parent, name = _private_parent(path, create_parents=True)
+    if parent is None:
+        raise ValueError("Private file parent directory could not be created.")
+
+    if (
+        os.name != "nt"
+        and os.open in os.supports_dir_fd
+        and os.replace in os.supports_dir_fd
+        and os.unlink in os.supports_dir_fd
+        and hasattr(os, "O_DIRECTORY")
+        and hasattr(os, "O_NOFOLLOW")
+    ):
+        directory_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        temporary_name = None
+        descriptor = None
+        try:
+            try:
+                current = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                current = None
+            if current is not None:
+                if stat.S_ISLNK(current.st_mode) or not stat.S_ISREG(current.st_mode):
+                    raise ValueError("Refusing to overwrite a private file through a symbolic link or non-regular target.")
+                if current.st_nlink > 1:
+                    raise ValueError("Refusing to overwrite a private file with multiple hard links.")
+
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            for _ in range(8):
+                candidate = "." + name + "." + secrets.token_hex(8) + ".tmp"
                 try:
-                    parsed = shlex.split(raw_value, comments=False, posix=True)
-                    raw_value = parsed[0] if len(parsed) == 1 else raw_value
-                except ValueError:
+                    descriptor = os.open(candidate, flags, 0o600, dir_fd=directory_fd)
+                    temporary_name = candidate
+                    break
+                except FileExistsError:
+                    continue
+            else:
+                raise FileExistsError("Unable to allocate a private temporary file.")
+
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+                descriptor = None
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary_name, name, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+            temporary_name = None
+            try:
+                os.fsync(directory_fd)
+            except OSError:
+                pass
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
+            if temporary_name is not None:
+                try:
+                    os.unlink(temporary_name, dir_fd=directory_fd)
+                except FileNotFoundError:
                     pass
-            values[k.strip()] = raw_value
+            os.close(directory_fd)
+        return
+
+    target = parent / name
+    try:
+        current = target.lstat()
+    except FileNotFoundError:
+        current = None
+    if current is not None:
+        if stat.S_ISLNK(current.st_mode) or not stat.S_ISREG(current.st_mode):
+            raise ValueError("Refusing to overwrite a private file through a symbolic link or non-regular target.")
+        if current.st_nlink > 1:
+            raise ValueError("Refusing to overwrite a private file with multiple hard links.")
+
+    descriptor, temporary_name = tempfile.mkstemp(prefix="." + name + ".", suffix=".tmp", dir=str(parent))
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_name, target)
+    finally:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+
+
+def protect_existing_private_file(path):
+    if os.name == "nt":
+        read_private_text(path, missing_ok=False)
+        return
+
+    parent, name = _private_parent(path)
+    if parent is None:
+        raise FileNotFoundError(str(path))
+    directory_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    file_fd = None
+    try:
+        file_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory_fd)
+        info = os.fstat(file_fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+            raise ValueError("Private file must be a regular file with a single link.")
+        os.fchmod(file_fd, 0o600)
+    except OSError as exc:
+        raise ValueError("Unable to securely open the existing private file.") from exc
+    finally:
+        if file_fd is not None:
+            os.close(file_fd)
+        os.close(directory_fd)
+
+
+def read_env():
+    content = read_private_text(ENV_FILE, missing_ok=True)
+    values = {}
+    if content is None:
+        return values
+    for raw in content.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        k, v = line.split("=", 1)
+        raw_value = v.strip()
+        if raw_value and raw_value[0] in {"'", '"'}:
+            try:
+                parsed = shlex.split(raw_value, comments=False, posix=True)
+                raw_value = parsed[0] if len(parsed) == 1 else raw_value
+            except ValueError:
+                pass
+        values[k.strip()] = raw_value
     return values
 
 
 def write_env(values):
-    text = (
+    content = (
         "# Private local credentials. Never commit this file.\n"
         "# Add optional provider keys below.\n\n"
         + "\n".join(f"{k}={shlex.quote(str(v))}" for k, v in values.items())
         + "\n"
     )
-    ENV_FILE.write_text(text, encoding="utf-8")
+    write_private_text(ENV_FILE, content)
+
+
+def private_path_exists(path, *, kind="file"):
+    parent, name = _private_parent(path)
+    if parent is None:
+        return False
+    target = parent / name
     try:
-        ENV_FILE.chmod(0o600)
-    except OSError:
-        pass
+        info = target.lstat()
+    except FileNotFoundError:
+        return False
+    if stat.S_ISLNK(info.st_mode):
+        raise ValueError("Refusing to use a managed path through a symbolic link.")
+    if kind == "directory":
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError("Managed environment path is not a regular directory.")
+    else:
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Managed executable path is not a regular file.")
+        if info.st_nlink > 1:
+            raise ValueError("Managed executable must not have external hard links.")
+    return True
 
 
 def pybin():
@@ -70,143 +287,55 @@ def litellm_bin():
     return VENV / ("Scripts/litellm.exe" if WINDOWS else "bin/litellm")
 
 
+
+def read_packaged_text(path):
+    target = Path(os.path.abspath(path))
+    root = Path(os.path.abspath(PACKAGE_ROOT))
+    try:
+        relative = target.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Packaged metadata must remain inside the installed package.") from exc
+    parent = root
+    root_info = root.lstat()
+    if not stat.S_ISDIR(root_info.st_mode) or stat.S_ISLNK(root_info.st_mode):
+        raise ValueError("Packaged metadata root is not a regular directory.")
+    for segment in relative.parts[:-1]:
+        parent = parent / segment
+        info = parent.lstat()
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            raise ValueError("Packaged metadata contains a symbolic-link parent.")
+    file_path = parent / relative.name
+    info = file_path.lstat()
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise ValueError("Packaged metadata must be a regular file.")
+    if os.name != "nt" and hasattr(os, "O_NOFOLLOW"):
+        descriptor = os.open(file_path, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise ValueError("Packaged metadata must be a regular file.")
+            with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+                descriptor = None
+                return handle.read()
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
+    return file_path.read_text(encoding="utf-8")
+
 def load_yaml(path, default):
     import yaml
-    if not path.exists():
+    path = Path(path)
+    if path in {CATALOG, STARTER}:
+        content = read_packaged_text(path)
+    else:
+        content = read_private_text(path, missing_ok=True)
+    if content is None:
         return default
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or default
+    return yaml.safe_load(content) or default
 
 
 def save_yaml_private(path, data):
     import yaml
-
-    path = Path(path)
-    root = ROOT.resolve()
-    resolved_parent = path.parent.resolve(strict=False)
-    if resolved_parent != root and root not in resolved_parent.parents:
-        raise ValueError("Private configuration must remain inside the Shadow installation.")
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    resolved_parent = path.parent.resolve(strict=True)
-    if resolved_parent != root and root not in resolved_parent.parents:
-        raise ValueError("Private configuration must remain inside the Shadow installation.")
-
-    content = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
-    supports_directory_relative_io = (
-        os.name != "nt"
-        and os.open in os.supports_dir_fd
-        and os.rename in os.supports_dir_fd
-        and os.unlink in os.supports_dir_fd
-        and hasattr(os, "O_DIRECTORY")
-    )
-
-    if supports_directory_relative_io:
-        directory_flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
-        directory_fd = os.open(resolved_parent, directory_flags)
-        temporary_name = None
-        try:
-            try:
-                current = os.stat(path.name, dir_fd=directory_fd, follow_symlinks=False)
-            except FileNotFoundError:
-                current = None
-            if current is not None:
-                if stat.S_ISLNK(current.st_mode):
-                    raise ValueError("Refusing to write private configuration through a symbolic link.")
-                if not stat.S_ISREG(current.st_mode):
-                    raise ValueError("Private configuration target must be a regular file.")
-
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-            for _ in range(8):
-                candidate = "." + path.name + "." + secrets.token_hex(8) + ".tmp"
-                try:
-                    descriptor = os.open(candidate, flags, 0o600, dir_fd=directory_fd)
-                    temporary_name = candidate
-                    break
-                except FileExistsError:
-                    continue
-            else:
-                raise FileExistsError("Unable to allocate a private temporary configuration file.")
-
-            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(content)
-                handle.flush()
-                os.fsync(handle.fileno())
-            # Directory-relative rename pins the checked parent directory and
-            # replaces the target entry itself rather than following a symlink.
-            os.rename(temporary_name, path.name, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
-            temporary_name = None
-            try:
-                os.fsync(directory_fd)
-            except OSError:
-                # The file itself is already atomically replaced. Some filesystems
-                # do not support directory fsync; do not report a false write failure.
-                pass
-        finally:
-            if temporary_name is not None:
-                try:
-                    os.unlink(temporary_name, dir_fd=directory_fd)
-                except FileNotFoundError:
-                    pass
-            os.close(directory_fd)
-        return
-
-    # Windows has no directory-relative rename API in Python. Resolve and validate
-    # the parent first, then atomically replace the entry through that real path.
-    try:
-        current = path.lstat()
-    except FileNotFoundError:
-        current = None
-    if current is not None:
-        if stat.S_ISLNK(current.st_mode):
-            raise ValueError("Refusing to write private configuration through a symbolic link.")
-        if not stat.S_ISREG(current.st_mode):
-            raise ValueError("Private configuration target must be a regular file.")
-
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix="." + path.name + ".",
-        suffix=".tmp",
-        dir=str(resolved_parent),
-    )
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary_name, resolved_parent / path.name)
-    finally:
-        try:
-            os.unlink(temporary_name)
-        except FileNotFoundError:
-            pass
-
-
-def protect_existing_yaml_private(path):
-    """Restrict an existing local YAML file without changing its contents."""
-    if os.name == "nt":
-        # Windows ACLs are inherited from the protected installation directory;
-        # chmod mode bits do not provide a meaningful owner-only ACL boundary.
-        return
-
-    path = Path(path)
-    directory_fd = None
-    file_fd = None
-    try:
-        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
-        directory_fd = os.open(path.parent.resolve(strict=True), directory_flags)
-        file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-        if os.open in os.supports_dir_fd:
-            file_fd = os.open(path.name, file_flags, dir_fd=directory_fd)
-        else:
-            file_fd = os.open(path, file_flags)
-        if not stat.S_ISREG(os.fstat(file_fd).st_mode):
-            raise ValueError("The existing local gateway configuration is not a regular file.")
-        os.fchmod(file_fd, 0o600)
-    except OSError as exc:
-        raise ValueError("Unable to securely open the existing local gateway configuration.") from exc
-    finally:
-        if file_fd is not None:
-            os.close(file_fd)
-        if directory_fd is not None:
-            os.close(directory_fd)
+    write_private_text(path, yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
 
 
 def local_provider_models(values):
@@ -282,6 +411,10 @@ def custom_provider_allows_fallback(provider):
     return bool(provider.get("auto_fallback", False)) and (
         access == "free" or provider.get("allow_charges", False) is True
     )
+
+
+def protect_existing_yaml_private(path):
+    protect_existing_private_file(path)
 
 
 def build_config(values):
@@ -412,20 +545,21 @@ def add_provider(_):
 
 
 def setup(_):
-    if not ENV_FILE.exists():
-        shutil.copyfile(ROOT / ".env.example", ENV_FILE)
+    if read_private_text(ENV_FILE, missing_ok=True) is None:
+        template = read_private_text(ROOT / ".env.example", missing_ok=True) or ""
+        write_private_text(ENV_FILE, template)
     values = read_env()
     if not values.get("LITELLM_MASTER_KEY"):
         values["LITELLM_MASTER_KEY"] = "sk-shadow-" + secrets.token_urlsafe(36)
         write_env(values)
     else:
-        try:
-            ENV_FILE.chmod(0o600)
-        except OSError:
-            pass
+        protect_existing_private_file(ENV_FILE)
     ensure_venv()
+    setup_script = ROOT / "scripts" / "shadow.py"
+    if not private_path_exists(pybin()) or not private_path_exists(setup_script):
+        raise ValueError("Managed Python or setup entry point is missing or unsafe.")
     subprocess.run(
-        [str(pybin()), str(ROOT / "scripts" / "shadow.py"), "_finish_setup"],
+        [str(pybin()), str(setup_script), "_finish_setup"],
         cwd=ROOT,
         check=True,
     )
@@ -433,8 +567,9 @@ def setup(_):
 
 
 def ensure_venv():
+    private_path_exists(VENV, kind="directory")
     uv = shutil.which("uv")
-    if not pybin().exists():
+    if not private_path_exists(pybin()):
         if uv:
             subprocess.run([uv, "venv", str(VENV), "--python", sys.executable], check=True)
         else:
@@ -476,17 +611,10 @@ def save_provider_credentials(payload):
 
 def finish_setup(_):
     values = read_env()
-    root = ROOT.resolve()
-    config_parent = LOCAL_CONFIG.parent.resolve(strict=False)
-    if config_parent != root and root not in config_parent.parents:
-        raise ValueError("The local gateway configuration must remain inside the Shadow installation.")
-    if LOCAL_CONFIG.is_symlink():
-        raise ValueError("Refusing to use the local gateway configuration through a symbolic link.")
-    if LOCAL_CONFIG.exists():
-        if not LOCAL_CONFIG.is_file():
-            raise ValueError("The existing local gateway configuration is not a regular file.")
+    existing_config = read_private_text(LOCAL_CONFIG, missing_ok=True)
+    if existing_config is not None:
         protect_existing_yaml_private(LOCAL_CONFIG)
-        print("Configuração local existente preservada. Execute `refresh` para regenerá-la explicitamente a partir do .env e dos provedores locais.")
+        print("Configuração local existente preservada. Execute refresh para regenerá-la explicitamente a partir do .env e dos provedores locais.")
     else:
         cfg = build_config(values)
         save_yaml_private(LOCAL_CONFIG, cfg)
@@ -527,7 +655,7 @@ def refresh(_):
 
 
 def validate(_):
-    if not LOCAL_CONFIG.exists():
+    if read_private_text(LOCAL_CONFIG, missing_ok=True) is None:
         print("Execute setup primeiro.")
         return 2
     cfg = load_yaml(LOCAL_CONFIG, {})
@@ -540,9 +668,11 @@ def validate(_):
 
 
 def start(args):
-    if not LOCAL_CONFIG.exists():
+    if read_private_text(LOCAL_CONFIG, missing_ok=True) is None:
         print("Execute setup primeiro.")
         return 2
+    if not private_path_exists(litellm_bin()):
+        raise ValueError("LiteLLM executable is missing or uses an unsafe managed path.")
     values = read_env()
     if not values.get("LITELLM_MASTER_KEY"):
         print("Chave local ausente. Execute setup.")
@@ -631,31 +761,35 @@ def print_client_quickstart():
 
 
 def onboard(_):
-    if not pybin().exists():
+    if not private_path_exists(pybin()):
         print("Preparando ambiente isolado do Shadow...")
-        if not ENV_FILE.exists():
-            shutil.copyfile(ROOT / ".env.example", ENV_FILE)
+        if read_private_text(ENV_FILE, missing_ok=True) is None:
+            template = read_private_text(ROOT / ".env.example", missing_ok=True) or ""
+            write_private_text(ENV_FILE, template)
         values = read_env()
         if not values.get("LITELLM_MASTER_KEY"):
             values["LITELLM_MASTER_KEY"] = "sk-shadow-" + secrets.token_urlsafe(36)
             write_env(values)
         else:
-            try:
-                ENV_FILE.chmod(0o600)
-            except OSError:
-                pass
+            protect_existing_private_file(ENV_FILE)
         ensure_venv()
-        setup_result = subprocess.call([str(pybin()), str(ROOT / "scripts" / "shadow.py"), "_finish_setup"], cwd=ROOT)
+        setup_script = ROOT / "scripts" / "shadow.py"
+        if not private_path_exists(pybin()) or not private_path_exists(setup_script):
+            raise ValueError("Managed Python or setup entry point is missing or unsafe.")
+        setup_result = subprocess.call([str(pybin()), str(setup_script), "_finish_setup"], cwd=ROOT)
         if setup_result != 0:
             return setup_result
-        return subprocess.call([str(pybin()), str(ROOT / "scripts" / "shadow.py"), "onboard"], cwd=ROOT)
+        return subprocess.call([str(pybin()), str(setup_script), "onboard"], cwd=ROOT)
 
-    if not ENV_FILE.exists() or not LOCAL_CONFIG.exists() or not read_env().get("LITELLM_MASTER_KEY"):
+    if read_private_text(ENV_FILE, missing_ok=True) is None or read_private_text(LOCAL_CONFIG, missing_ok=True) is None or not read_env().get("LITELLM_MASTER_KEY"):
         answer = input("Esta instalação ainda não foi preparada. Executar setup agora? [S/n]: ").strip().lower()
         if answer in {"n", "não", "nao", "no"}:
             print("Execute python scripts/shadow.py setup quando quiser iniciar.")
             return 0
-        subprocess.run([str(pybin()), str(ROOT / "scripts" / "shadow.py"), "setup"], cwd=ROOT, check=True)
+        setup_script = ROOT / "scripts" / "shadow.py"
+        if not private_path_exists(pybin()) or not private_path_exists(setup_script):
+            raise ValueError("Managed Python or setup entry point is missing or unsafe.")
+        subprocess.run([str(pybin()), str(setup_script), "setup"], cwd=ROOT, check=True)
 
     print("\n" + "═" * 62)
     print("  SHADOW · ONBOARDING")
@@ -712,12 +846,15 @@ def main():
 
     # Private bootstrap hook used by setup/onboard; keep it out of public CLI help.
     if len(sys.argv) > 1 and sys.argv[1] == "_finish_setup":
-        if not pybin().exists():
+        if not private_path_exists(pybin()):
             print("Environment bootstrap failed: isolated Python is missing.")
             return 2
+        setup_script = ROOT / "scripts" / "shadow.py"
+        if not private_path_exists(setup_script):
+            raise ValueError("Managed setup entry point is missing or unsafe.")
         try:
             if Path(sys.prefix).resolve() != VENV.resolve():
-                return subprocess.call([str(pybin()), str(ROOT / "scripts" / "shadow.py"), "_finish_setup"], cwd=ROOT)
+                return subprocess.call([str(pybin()), str(setup_script), "_finish_setup"], cwd=ROOT)
         except OSError:
             pass
         import yaml
@@ -746,13 +883,16 @@ def main():
 
     # Bootstrap must work on a clean machine with only Python installed.
     # YAML parsing and runtime commands are delegated to the isolated venv.
-    if pybin().exists():
+    if private_path_exists(pybin()):
+        setup_script = ROOT / "scripts" / "shadow.py"
+        if not private_path_exists(setup_script):
+            raise ValueError("Managed Python entry point is missing or unsafe.")
         try:
             if Path(sys.prefix).resolve() != VENV.resolve():
-                return subprocess.call([str(pybin()), str(ROOT / "scripts" / "shadow.py"), *sys.argv[1:]], cwd=ROOT)
+                return subprocess.call([str(pybin()), str(setup_script), *sys.argv[1:]], cwd=ROOT)
         except OSError:
             pass
-    if args.command not in {"setup", "onboard"} and not pybin().exists():
+    if args.command not in {"setup", "onboard"} and not private_path_exists(pybin()):
         print("Run setup first to install Shadow dependencies.")
         return 2
     if args.command not in {"setup", "onboard"}:

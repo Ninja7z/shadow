@@ -101,6 +101,53 @@ export function findExecutable(name, env = process.env, home = os.homedir()) {
   return null;
 }
 
+function readManagedTextFile(installDir, relative, { missingOk = false } = {}) {
+  let root;
+  try { root = fs.lstatSync(installDir); }
+  catch (error) {
+    if (error.code === 'ENOENT' && missingOk) return null;
+    throw new Error('Shadow installation directory is missing or inaccessible.');
+  }
+  if (!root.isDirectory() || root.isSymbolicLink()) {
+    throw new Error('Refusing to read installation files through a symbolic-link root.');
+  }
+
+  const entry = getSafeManagedEntry(installDir, relative, { createParents: false });
+  if (!entry.exists) {
+    if (missingOk) return null;
+    throw new Error('Required managed file is missing: ' + relative);
+  }
+  if (!entry.stat.isFile()) {
+    throw new Error('Managed file is not a regular file: ' + relative);
+  }
+  let descriptor;
+  try {
+    const noFollow = process.platform === 'win32' ? 0 : (fs.constants.O_NOFOLLOW || 0);
+    descriptor = fs.openSync(entry.destination, fs.constants.O_RDONLY | noFollow);
+    const opened = fs.fstatSync(descriptor);
+    if (!opened.isFile() || opened.nlink > 1) {
+      throw new Error('Refusing to read a managed file that is not a single-link regular file: ' + relative);
+    }
+    return fs.readFileSync(descriptor, 'utf8');
+  } catch (error) {
+    if (error.code === 'ELOOP') {
+      throw new Error('Refusing to read a managed file through a symbolic link: ' + relative);
+    }
+    throw error;
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+  }
+}
+
+function isManagedDirectory(installDir) {
+  try {
+    const info = fs.lstatSync(installDir);
+    return info.isDirectory() && !info.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 function getManagedRegularFile(installDir, relative) {
   try {
     const root = fs.lstatSync(installDir);
@@ -113,7 +160,7 @@ function getManagedRegularFile(installDir, relative) {
     }
     const target = path.join(installDir, relative);
     const file = fs.lstatSync(target);
-    return file.isFile() && !file.isSymbolicLink() ? target : null;
+    return file.isFile() && !file.isSymbolicLink() && file.nlink === 1 ? target : null;
   } catch {
     return null;
   }
@@ -690,9 +737,12 @@ export async function ensurePython(uvPath, { env = process.env } = {}) {
 }
 
 async function runCore(installDir, args, options = {}) {
-  const python = getPythonVenvPath(installDir);
-  if (!fs.existsSync(python)) throw new Error('Shadow Python environment is missing. Run shadow-gateway setup first.');
-  return run(python, [path.join(installDir, 'scripts', 'shadow.py'), ...args], {
+  const pythonRelative = path.relative(path.resolve(installDir), getPythonVenvPath(installDir));
+  const python = getManagedRegularFile(installDir, pythonRelative);
+  if (!python) throw new Error('Shadow Python environment is missing or contains an unsafe path. Run shadow-gateway setup first.');
+  const script = getManagedRegularFile(installDir, 'scripts/shadow.py');
+  if (!script) throw new Error('Shadow runtime entry point is missing or contains an unsafe path.');
+  return run(python, [script, ...args], {
     cwd: installDir,
     env: options.env || mergePath(withoutInheritedPythonEnv(process.env), path.join(installDir, 'bin')),
     input: options.input,
@@ -701,8 +751,8 @@ async function runCore(installDir, args, options = {}) {
 }
 
 async function readCatalog(installDir) {
-  const yamlPath = path.join(installDir, 'config', 'providers.catalog.yaml');
-  const catalog = parseYaml(fs.readFileSync(yamlPath, 'utf8'));
+  const catalogText = readManagedTextFile(installDir, 'config/providers.catalog.yaml');
+  const catalog = parseYaml(catalogText);
   if (!catalog || !Array.isArray(catalog.providers)) throw new Error('Provider catalog is invalid.');
   return catalog.providers;
 }
@@ -724,9 +774,7 @@ async function configureCatalogProviders(installDir) {
     if (!provider) continue;
     selected.add(choice);
     const keys = [provider.api_key_env, ...(provider.required_env || [])];
-    const envText = fs.existsSync(path.join(installDir, '.env'))
-      ? fs.readFileSync(path.join(installDir, '.env'), 'utf8')
-      : '';
+    const envText = readManagedTextFile(installDir, '.env', { missingOk: true }) || '';
     const envValues = parseDotEnv(envText);
     const credentials = {};
     for (const key of keys) {
@@ -948,9 +996,11 @@ export function resetManagedRuntime(installDir) {
   return paths;
 }
 
-async function isRuntimeHealthy(venvPython) {
-  if (!fs.existsSync(venvPython)) return false;
-  const result = await capture(venvPython, ['-c', 'import litellm, yaml'], { timeoutMs: 30000 });
+async function isRuntimeHealthy(venvPython, installDir) {
+  const relative = path.relative(path.resolve(installDir), path.resolve(venvPython));
+  const managedPython = getManagedRegularFile(installDir, relative);
+  if (!managedPython) return false;
+  const result = await capture(managedPython, ['-c', 'import litellm, yaml'], { timeoutMs: 30000 });
   return result.code === 0;
 }
 
@@ -1195,8 +1245,12 @@ async function installCoreDependenciesLocked(installDir, packageRoot, packageVer
   const recovery = recoverInterruptedInstall(installDir);
   let installedVersion = null;
   try {
-    installedVersion = JSON.parse(fs.readFileSync(path.join(installDir, '.shadow-cli.json'), 'utf8')).packageVersion || null;
-  } catch { /* Fresh installation or missing manifest. */ }
+    const manifestText = readManagedTextFile(installDir, '.shadow-cli.json', { missingOk: true });
+    if (manifestText) installedVersion = JSON.parse(manifestText).packageVersion || null;
+  } catch (error) {
+    if (!String(error?.message || '').includes('missing')) throw error;
+    // Fresh installation or missing manifest.
+  }
 
   const transaction = Boolean(installedVersion && (installedVersion !== packageVersion || forceClean));
   if (transaction) {
@@ -1224,7 +1278,7 @@ async function installCoreDependenciesLocked(installDir, packageRoot, packageVer
     const pythonExe = await ensurePythonRuntime(uvResult.path, { env });
     phase('after_python_provision');
     const venvPython = getPythonVenvPath(installDir);
-    const healthy = await checkRuntimeHealth(venvPython);
+    const healthy = await checkRuntimeHealth(venvPython, installDir);
     const rebuild = forceClean || interrupted || update.changed || !healthy;
 
     if (rebuild) {
@@ -1250,22 +1304,26 @@ async function installCoreDependenciesLocked(installDir, packageRoot, packageVer
         backupReady: transaction,
         startedAt: new Date().toISOString(),
       });
-      await runRuntime(pythonExe, [path.join(installDir, 'scripts', 'shadow.py'), 'setup'], { cwd: installDir, env });
-      if (!(await checkRuntimeHealth(venvPython))) throw new Error('The rebuilt Python runtime failed its import health check.');
+      const setupScript = getManagedRegularFile(installDir, 'scripts/shadow.py');
+      if (!setupScript) throw new Error('Shadow setup script is missing or contains an unsafe path.');
+      await runRuntime(pythonExe, [setupScript, 'setup'], { cwd: installDir, env });
+      if (!(await checkRuntimeHealth(venvPython, installDir))) throw new Error('The rebuilt Python runtime failed its import health check.');
       phase('after_import_validation');
     }
 
-    const envFile = path.join(installDir, '.env');
-    const localConfig = path.join(installDir, 'config', 'shadow.yaml');
-    if (!fs.existsSync(envFile) || !fs.existsSync(localConfig)) {
-      await run(pythonExe, [path.join(installDir, 'scripts', 'shadow.py'), 'setup'], { cwd: installDir, env });
+    const envFile = getManagedRegularFile(installDir, '.env');
+    const localConfig = getManagedRegularFile(installDir, 'config/shadow.yaml');
+    if (!envFile || !localConfig) {
+      const setupScript = getManagedRegularFile(installDir, 'scripts/shadow.py');
+      if (!setupScript) throw new Error('Shadow setup script is missing or contains an unsafe path.');
+      await run(pythonExe, [setupScript, 'setup'], { cwd: installDir, env });
     }
     securePrivatePaths(installDir);
 
     // Commit point: only discard the previous generation after the new
     // runtime has passed its import check and required user config exists.
-    if (!fs.existsSync(envFile) || !fs.existsSync(localConfig)) {
-      throw new Error('Runtime validation failed: required local configuration is missing.');
+    if (!getManagedRegularFile(installDir, '.env') || !getManagedRegularFile(installDir, 'config/shadow.yaml')) {
+      throw new Error('Runtime validation failed: required local configuration is missing or unsafe.');
     }
     writeInstallState(paths.state, { status: 'committed', packageVersion, committedAt: new Date().toISOString() });
     phase('after_commit');
@@ -1510,9 +1568,9 @@ async function interactiveInstall(packageVersion, packageRoot = PACKAGE_ROOT) {
 }
 
 export function getConfiguredAliases(installDir) {
-  const configPath = path.join(installDir, 'config', 'shadow.yaml');
   try {
-    const config = parseYaml(fs.readFileSync(configPath, 'utf8')) || {};
+    const configText = readManagedTextFile(installDir, 'config/shadow.yaml', { missingOk: true });
+    const config = parseYaml(configText || '') || {};
     return [...new Set((Array.isArray(config.model_list) ? config.model_list : [])
       .map((item) => item?.model_name).filter((name) => typeof name === 'string' && name))];
   } catch {
@@ -1521,8 +1579,13 @@ export function getConfiguredAliases(installDir) {
 }
 
 export async function showStatus(installDir) {
-  const envPath = path.join(installDir, '.env');
-  const env = fs.existsSync(envPath) ? parseDotEnv(fs.readFileSync(envPath, 'utf8')) : {};
+  let env = {};
+  try {
+    const envText = readManagedTextFile(installDir, '.env', { missingOk: true });
+    if (envText !== null) env = parseDotEnv(envText);
+  } catch {
+    log.warn('Local environment file is missing or unsafe; refusing to read it.');
+  }
   const url = process.env.SHADOW_BASE_URL || 'http://127.0.0.1:4000';
   try {
     const health = await fetch(url + '/health/liveliness', { signal: AbortSignal.timeout(4000) });
@@ -1568,30 +1631,38 @@ export async function showStatus(installDir) {
 
 export function inspectInstallation(installDir, { platform = process.platform } = {}) {
   const check = (label, ok, detail = '') => ({ label, ok: Boolean(ok), detail });
-  const envPath = path.join(installDir, '.env');
-  const configPath = path.join(installDir, 'config', 'shadow.yaml');
-  const pythonPath = getPythonVenvPath(installDir, platform);
-  const litellmPath = path.join(installDir, '.venv', platform === 'win32' ? 'Scripts/litellm.exe' : 'bin/litellm');
+  const pythonRelative = path.relative(path.resolve(installDir), getPythonVenvPath(installDir, platform));
+  const litellmRelative = path.relative(
+    path.resolve(installDir),
+    path.join(installDir, '.venv', platform === 'win32' ? 'Scripts/litellm.exe' : 'bin/litellm'),
+  );
+  const manifest = getManagedRegularFile(installDir, '.shadow-cli.json');
+  const python = getManagedRegularFile(installDir, pythonRelative);
+  const litellm = getManagedRegularFile(installDir, litellmRelative);
+
   const checks = [
-    check('Runtime directory', fs.existsSync(installDir), installDir),
-    check('CLI runtime manifest', fs.existsSync(path.join(installDir, '.shadow-cli.json'))),
-    check('Python environment', fs.existsSync(pythonPath)),
-    check('LiteLLM executable', fs.existsSync(litellmPath)),
+    check('Runtime directory', isManagedDirectory(installDir), isManagedDirectory(installDir) ? '' : 'missing or unsafe installation root'),
+    check('CLI runtime manifest', Boolean(manifest)),
+    check('Python environment', Boolean(python)),
+    check('LiteLLM executable', Boolean(litellm)),
   ];
 
   let env = {};
-  if (fs.existsSync(envPath)) {
-    try { env = parseDotEnv(fs.readFileSync(envPath, 'utf8')); }
-    catch { /* Report unreadable environment without exposing its contents. */ }
-  }
-  checks.push(check('Private environment', fs.existsSync(envPath) && Object.keys(env).length > 0));
+  let envAvailable = false;
+  try {
+    const envText = readManagedTextFile(installDir, '.env', { missingOk: true });
+    envAvailable = envText !== null;
+    if (envText !== null) env = parseDotEnv(envText);
+  } catch { /* Report an unsafe or unreadable environment without exposing its contents. */ }
+  checks.push(check('Private environment', envAvailable && Object.keys(env).length > 0));
   checks.push(check('Local master key', typeof env.LITELLM_MASTER_KEY === 'string' && env.LITELLM_MASTER_KEY.length >= 16));
 
   let configOk = false;
   let configDetail = 'missing';
-  if (fs.existsSync(configPath)) {
-    try {
-      const config = parseYaml(fs.readFileSync(configPath, 'utf8')) || {};
+  try {
+    const configText = readManagedTextFile(installDir, 'config/shadow.yaml', { missingOk: true });
+    if (configText !== null) {
+      const config = parseYaml(configText) || {};
       const modelList = Array.isArray(config.model_list) ? config.model_list : [];
       const names = modelList.map((item) => item?.model_name).filter(Boolean);
       configOk = new Set(names).size === names.length && names.includes('shadow-local') && names.includes('shadow-auto');
@@ -1616,9 +1687,9 @@ export function inspectInstallation(installDir, { platform = process.platform } 
             ' use ollama/; local chat and tool calling should use ollama_chat/. Keep ollama/ for embeddings and reranking.',
         });
       }
-    } catch {
-      configDetail = 'invalid YAML';
     }
+  } catch {
+    configDetail = 'invalid or unsafe YAML';
   }
   checks.push(check('Gateway configuration', configOk, configDetail));
 
@@ -1940,4 +2011,7 @@ export const __test__ = {
   INSTALL_STATE_FILE,
   writeInstallState,
   ensureUv,
+  runCore,
+  readCatalog,
+  readManagedTextFile,
 };
