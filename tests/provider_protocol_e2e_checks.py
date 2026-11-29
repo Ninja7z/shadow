@@ -42,8 +42,33 @@ class _MockUpstreamHandler(BaseHTTPRequestHandler):
             "has_bearer": self.headers.get("Authorization", "").startswith("Bearer "),
             "has_x_api_key": bool(self.headers.get("x-api-key")),
             "has_anthropic_version": bool(self.headers.get("anthropic-version")),
+            "has_tools": bool(payload.get("tools")),
             "stream": payload.get("stream", False),
         })
+
+        if payload.get("stream") and path.endswith("/chat/completions"):
+            self._send_sse(
+                [
+                    (None, {"id": "chatcmpl_shadow_stream", "object": "chat.completion.chunk", "created": int(time.time()), "model": "mock-openai", "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [{"index": 0, "id": "call_shadow_stream", "type": "function", "function": {"name": "get_weather", "arguments": "{\"city\":"}}]}, "finish_reason": None}]}),
+                    (None, {"id": "chatcmpl_shadow_stream", "object": "chat.completion.chunk", "created": int(time.time()), "model": "mock-openai", "choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "function": {"arguments": "\"Lisbon\"}"}}]}, "finish_reason": None}]}),
+                    (None, {"id": "chatcmpl_shadow_stream", "object": "chat.completion.chunk", "created": int(time.time()), "model": "mock-openai", "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}),
+                    (None, "[DONE]"),
+                ]
+            )
+            return
+        if payload.get("stream") and path.endswith("/messages"):
+            self._send_sse(
+                [
+                    ("message_start", {"type": "message_start", "message": {"id": "msg_shadow_stream", "type": "message", "role": "assistant", "model": "mock-anthropic", "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 11, "output_tokens": 1}}}),
+                    ("content_block_start", {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "toolu_shadow_stream", "name": "get_weather", "input": {}}}),
+                    ("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": "{\"city\":"}}),
+                    ("content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": "\"Lisbon\"}"}}),
+                    ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+                    ("message_delta", {"type": "message_delta", "delta": {"stop_reason": "tool_use", "stop_sequence": None}, "usage": {"output_tokens": 6}}),
+                    ("message_stop", {"type": "message_stop"}),
+                ]
+            )
+            return
 
         if path.endswith("/responses"):
             response = {
@@ -99,6 +124,24 @@ class _MockUpstreamHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": "unexpected mock upstream path"})
             return
         self._send_json(200, response)
+
+    def _send_sse(self, events: list[tuple[str | None, dict | str]]) -> None:
+        chunks: list[str] = []
+        for event_name, payload in events:
+            if event_name:
+                chunks.append(f"event: {event_name}\n")
+            data = payload if isinstance(payload, str) else json.dumps(payload, separators=(",", ":"))
+            chunks.append(f"data: {data}\n\n")
+        body = "".join(chunks).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+        self.wfile.flush()
+        self.close_connection = True
 
     def _send_json(self, status: int, payload: dict) -> None:
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -242,6 +285,24 @@ class ProviderProtocolEndToEndTests(unittest.TestCase):
             self.fail(f"Gateway request failed for {path}: {error}")
         raise AssertionError("unreachable")
 
+    def _post_stream(self, path: str, payload: dict, headers: dict) -> tuple[str, str]:
+        request = Request(
+            self.gateway_base + path,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Accept": "text/event-stream", **headers},
+            method="POST",
+        )
+        try:
+            with self.http.open(request, timeout=30) as response:
+                self.assertEqual(response.status, 200)
+                return response.headers.get("Content-Type", ""), response.read().decode("utf-8", errors="replace")
+        except HTTPError as error:
+            body = error.read().decode("utf-8", errors="replace")
+            self.fail(f"Gateway returned HTTP {error.code} for streaming {path}: {body[:2000]}")
+        except (OSError, URLError) as error:
+            self.fail(f"Gateway streaming request failed for {path}: {error}")
+        raise AssertionError("unreachable")
+
     def _openai_chat(self, alias: str) -> dict:
         return self._post(
             "/v1/chat/completions",
@@ -297,6 +358,71 @@ class ProviderProtocolEndToEndTests(unittest.TestCase):
                 self.assertEqual(actual["has_x_api_key"], api_key)
                 self.assertEqual(actual["has_anthropic_version"], version_header)
                 self.assertFalse(actual["stream"])
+
+    def test_openai_and_anthropic_streaming_tool_calls_round_trip(self) -> None:
+        tool = {
+            "type": "function",
+            "function": {
+                "name": "get_weather",
+                "description": "Get weather for a city",
+                "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]},
+            },
+        }
+        openai_type, openai_body = self._post_stream(
+            "/v1/chat/completions",
+            {"model": "router-openai-mock", "messages": [{"role": "user", "content": "Use get_weather for Lisbon."}], "tools": [tool], "tool_choice": "auto", "stream": True},
+            {"Authorization": f"Bearer {GATEWAY_MASTER_KEY}"},
+        )
+        self.assertIn("text/event-stream", openai_type)
+        openai_events = [
+            json.loads(line[6:])
+            for line in openai_body.splitlines()
+            if line.startswith("data: ") and line[6:].strip() != "[DONE]"
+        ]
+        self.assertTrue(openai_body.rstrip().endswith("data: [DONE]"))
+        openai_fragments = []
+        openai_tool_name = None
+        for event in openai_events:
+            for call in event.get("choices", [{}])[0].get("delta", {}).get("tool_calls", []):
+                function = call.get("function", {})
+                openai_tool_name = function.get("name") or openai_tool_name
+                openai_fragments.append(function.get("arguments", ""))
+        self.assertEqual(openai_tool_name, "get_weather")
+        self.assertEqual(json.loads("".join(openai_fragments)), {"city": "Lisbon"})
+
+        anthropic_type, anthropic_body = self._post_stream(
+            "/v1/messages",
+            {"model": "router-anthropic-mock", "messages": [{"role": "user", "content": "Use get_weather for Lisbon."}], "tools": [{"name": "get_weather", "description": tool["function"]["description"], "input_schema": tool["function"]["parameters"]}], "stream": True, "max_tokens": 64},
+            {"x-api-key": GATEWAY_MASTER_KEY, "anthropic-version": "2023-06-01"},
+        )
+        self.assertIn("text/event-stream", anthropic_type)
+        anthropic_events: list[tuple[str | None, dict]] = []
+        current_event: str | None = None
+        for line in anthropic_body.splitlines():
+            if line.startswith("event: "):
+                current_event = line[7:]
+            elif line.startswith("data: "):
+                anthropic_events.append((current_event, json.loads(line[6:])))
+                current_event = None
+        self.assertTrue(any(name == "message_start" for name, _ in anthropic_events))
+        self.assertTrue(any(name == "message_stop" for name, _ in anthropic_events))
+        tool_start = next(payload for name, payload in anthropic_events if name == "content_block_start")
+        self.assertEqual(tool_start["content_block"]["type"], "tool_use")
+        self.assertEqual(tool_start["content_block"]["name"], "get_weather")
+        partial_json = "".join(
+            payload["delta"].get("partial_json", "")
+            for name, payload in anthropic_events
+            if name == "content_block_delta"
+        )
+        self.assertEqual(json.loads(partial_json), {"city": "Lisbon"})
+
+        records = self.mock_server.records  # type: ignore[attr-defined]
+        self.assertEqual(len(records), 2, f"Unexpected streaming upstream request count: {records!r}")
+        self.assertEqual([record["path"] for record in records], ["/v1/chat/completions", "/v1/messages"])
+        self.assertEqual([record["model"] for record in records], ["mock-openai", "mock-anthropic"])
+        self.assertTrue(all(record["stream"] and record["has_tools"] for record in records))
+        self.assertTrue(records[0]["has_bearer"] and not records[0]["has_x_api_key"])
+        self.assertTrue(records[1]["has_x_api_key"] and records[1]["has_anthropic_version"])
 
     def _cleanup(self) -> None:
         if self.gateway_process and self.gateway_process.poll() is None:
