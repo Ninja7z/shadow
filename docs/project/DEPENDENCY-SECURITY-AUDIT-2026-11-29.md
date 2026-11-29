@@ -17,7 +17,7 @@
 | npm source behavior review | All seven locked packages in `node_modules` | No `eval`, `new Function`, child-process/shell execution, network clients, filesystem writes, or native binaries found in shipped JS runtime sources |
 | npm install behavior | All seven lockfile package records | No package declares an install script (`hasInstallScript` false) |
 | Python licensing | Existing `THIRD_PARTY_NOTICES.md` snapshot for 116 core + 5 optional-audio lock records | MIT applies to Shadow-owned code only; third-party terms remain separate. Optional audio includes LGPL components; core includes MPL-covered packages |
-| Socket heuristic alerts | Aggregate screenshot counts only; package-level findings/paths were not supplied | Not yet fully dispositioned. Counts alone cannot identify a vulnerable or malicious package |
+| Socket heuristic alerts | Aggregate screenshot counts; independent source/AST inventory of 112 Linux-resolved core distributions | Behavior categories are partially mapped to expected SDK features; Socket AI-anomaly and vulnerability alerts still need package-level export for final disposition |
 
 ## Reproduction details
 
@@ -63,6 +63,48 @@ Static inspection of the seven shipped JavaScript packages found:
 
 The count of 113 is the resolver's deduplicated/platform-applicable audit set, not a claim that only 113 entries exist in the two lockfiles. The audit used advisory data available on the audit date; rerun it before each release candidate.
 
+## Python behavior-flag triage (independent source inventory)
+
+To make progress without guessing which packages Socket flagged, the exact hash-locked `requirements.lock` was installed into an isolated Python 3.12 environment with LiteLLM/LiteLLM Proxy 1.111.0. A read-only inventory examined the 112 platform-applicable distributions on Linux, their Python AST call sites, and their native extension files. This is an independent triage, **not a reproduction of Socket's proprietary scanner**; its counts must not be equated with the aggregate Socket counts.
+
+| Behavior family | Linux core-lock inventory | Interpretation |
+| --- | ---: | --- |
+| Native extension files | 34 files across 29 distributions | Compiled wheels such as `cryptography`, `pydantic-core`, `orjson`, `polars-runtime-32`, `tokenizers`, `hf-xet`, `uvloop`, `aiohttp`, `cffi`, `tiktoken` and `PyYAML`. Their exact wheels are hash-locked; native code is expected for these libraries and is not, by itself, evidence of malicious behavior. |
+| Built-in `eval`/`exec`/`compile` AST calls | Found in 14 distributions | Mostly template/code generation, typing/annotation evaluation, compatibility shims and optional plugin/guardrail features; representative paths below. |
+| Process/shell API call sites | Found in 23 distributions | Primarily optional CLIs, credential helpers, build helpers, test code, graph viewers and LiteLLM integrations. The existence of a subprocess call does not establish that it is reachable in the Gateway's normal request path. |
+| Network API references | 55 distributions | Expected for provider SDKs, HTTP clients, proxy, DNS, telemetry and cloud SDKs. |
+| Environment-variable references | 52 distributions | Expected for provider credentials, runtime configuration, cloud authentication and feature toggles. No values were printed or collected by this review. |
+| Filesystem API references | 69 distributions | Expected for config, caches, logs, certificates, downloads and local runtime management. |
+| URL strings | 97 distributions | Primarily API endpoints, documentation, schemas and source references; URL presence alone does not prove a runtime connection. |
+| `.pth`, `setup.py`, `sitecustomize.py` in installed wheel inventory | 0 found | No such startup/install hook file was found in this Linux installed-wheel inventory. This does not replace reviewing platform-specific wheels or future lock changes. |
+
+### Representative dynamic-code findings
+
+- **LiteLLM custom-code guardrail:** source contains `exec()` in `litellm/proxy/guardrails/guardrail_endpoints.py` and `custom_code_guardrail.py`. The feature uses a RestrictedPython sandbox and is admin-gated, but `RestrictedPython` is explicitly excluded from the Shadow lock and is not installed in the exact 1.111.0 environment. The `/guardrails/test_custom_code` route was not registered in the imported proxy app. This code path is not available in the current locked Gateway runtime.
+- **Polars:** one `eval()` evaluates a PyArrow predicate in the optional Delta/PyArrow dataset path. `pyarrow` is not installed in the core lock. Polars also supports an explicitly configured `POLARS_DOT_SVG_VIEWER` command when a user asks it to render a graph; this is an opt-in data-visualization path, not a Gateway request handler.
+- **Jinja2, attrs, cffi, typing-inspection and typing-extensions:** compile or execute generated template, class, FFI or annotation code. These are normal library internals; CFFI's script execution is a build/code-generation interface, not an install hook discovered in the wheel inventory.
+- **Pygments:** can execute locally supplied custom lexer/formatter source when a user explicitly loads such plugins. No custom Pygments plugin is configured by Shadow.
+- **Pydantic:** the flagged `eval('__IPYTHON__')` is an environment check, not arbitrary model output execution. `six`/botocore retain a compatibility `exec` shim.
+
+### Representative process/shell findings
+
+- **MCP CLI:** its `shell=True` call is used on Windows to query the version of a fixed `npx.cmd`/`npx.exe`/`npx` allowlist; it is not a caller-supplied arbitrary shell command.
+- **Hugging Face Hub CLI:** subprocess calls install and run explicitly selected CLI extensions. This is a user-invoked CLI extension workflow, not automatic Gateway startup behavior.
+- **Azure Identity / MSAL / botocore:** subprocess/browser calls support optional Azure/AWS credential-provider flows when configured by the operator.
+- **LiteLLM:** subprocess calls cover optional Sentry/Slack/Supabase integrations, sandbox/harness helpers and optional database/Prisma operations. The shipped Shadow runtime example config has no callbacks configured; no optional integration was enabled during this audit.
+- **Polars:** its graph viewer can run the operator-supplied `POLARS_DOT_SVG_VIEWER` command only when that opt-in graph-viewing feature is invoked.
+- **fsspec/jsonschema/croniter:** several matches are in their installed test or benchmark source files, not production request paths. `websockets`' `os.system("")` is a Windows VT100 initialization no-op.
+
+### MCP and Gateway scope boundary
+
+The `mcp==2.3.0` distribution is present because the pinned LiteLLM `proxy` extra declares it as a dependency. Consequently, the upstream LiteLLM app contains `/mcp`, `/mcp/proxy`, `/toolset/{toolset_name}/mcp` and `/{mcp_server_name}/mcp` transport routes. This is an upstream LiteLLM capability, not a Shadow HUB or a Shadow-added tool integration. In the exact 1.111.0 environment, the global MCP tool registry contained **zero registered tools**; the public Shadow runtime example config contains no MCP server/toolset definitions, and no skills or agents are configured by the Gateway. The current project continues to ship no MCP tool catalog, skills, or agent orchestration as part of the Gateway. If a future configuration change adds MCP servers or tools, it requires a separate explicit scope and security review.
+
+### What remains unresolved
+
+- The Socket screenshot's 8 potential-vulnerability instances and 35 AI-anomaly instances across 10 packages still cannot be assigned to exact packages/versions/paths from the aggregate image.
+- The screenshot's native-code, URL, environment, filesystem and shell totals may aggregate multiple platforms and package surfaces; they are not numerically comparable to the Linux-only AST/wheel inventory above.
+- Obtain the full Socket export with package name, version, file path, finding category, code excerpt and advisory/reference ID before closing those findings. Do not label the remaining AI findings false positives based on these independent counts.
+
 ## License findings and commercial boundary
 
 The existing `THIRD_PARTY_NOTICES.md` inventory (snapshot 2026-11-28) records package license metadata and component notes for the exact locks. The review found no GPL, AGPL, SSPL, BUSL, or non-commercial-only license identifier in that inventory. It does identify obligations that must remain visible:
@@ -97,3 +139,4 @@ For the npm tree, the targeted source review above found no `eval`, shell, nativ
 - `pip-audit`: 0 known vulnerabilities across 113 resolved distributions.
 - `npm pack --dry-run`: passed, 44 files, package version 0.2.0.
 - `git diff --check`: clean.
+- Additional read-only source/AST inventory on the exact Linux Python 3.12 core lock: 112 distributions; 34 native extension files across 29 packages; dynamic-code/process/network/environment/filesystem/URL behavior mapped by package. This does not replace the missing package-level Socket export.
