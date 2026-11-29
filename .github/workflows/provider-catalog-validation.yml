@@ -42,7 +42,7 @@ jobs:
       - name: Validate all catalog routes and policy metadata
         run: "$RUNNER_TEMP/shadow-provider-venv/bin/python scripts/validate_provider_catalog.py"
 
-      - name: Exercise all 12 provider adapters against loopback mocks
+      - name: Exercise text and function-tool calls for all 12 providers
         run: "$RUNNER_TEMP/shadow-provider-venv/bin/python tests/provider_adapter_mock_matrix.py"
 
       - name: Exercise OpenAI and Anthropic client protocol bridges end to end

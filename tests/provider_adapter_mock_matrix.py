@@ -23,6 +23,8 @@ from litellm import completion
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "config" / "providers.catalog.yaml"
 MARKER = "SHADOW_PROVIDER_MATRIX_OK"
+TOOL_NAME = "get_weather"
+TOOL_ARGUMENTS = {"city": "Lisbon"}
 BASE_PATHS = {
     "openai": "/v1",
     "anthropic": "",
@@ -79,28 +81,29 @@ class MockProviderHandler(BaseHTTPRequestHandler):
             }
         )
 
+        is_tool_request = bool(body.get("tools"))
         if ":generateContent" in self.path:
+            part = {"functionCall": {"name": TOOL_NAME, "args": TOOL_ARGUMENTS}} if is_tool_request else {"text": MARKER}
             response = {
                 "candidates": [
-                    {
-                        "content": {"role": "model", "parts": [{"text": MARKER}]},
-                        "finishReason": "STOP",
-                    }
+                    {"content": {"role": "model", "parts": [part]}, "finishReason": "STOP"}
                 ],
                 "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
             }
         elif self.path.endswith("/messages"):
+            content = [{"type": "tool_use", "id": "toolu_shadow_mock", "name": TOOL_NAME, "input": TOOL_ARGUMENTS}] if is_tool_request else [{"type": "text", "text": MARKER}]
             response = {
                 "id": "msg_shadow_mock",
                 "type": "message",
                 "role": "assistant",
                 "model": "mock",
-                "content": [{"type": "text", "text": MARKER}],
-                "stop_reason": "end_turn",
+                "content": content,
+                "stop_reason": "tool_use" if is_tool_request else "end_turn",
                 "stop_sequence": None,
                 "usage": {"input_tokens": 1, "output_tokens": 1},
             }
         else:
+            message = {"role": "assistant", "content": None, "tool_calls": [{"id": "call_shadow_mock", "type": "function", "function": {"name": TOOL_NAME, "arguments": json.dumps(TOOL_ARGUMENTS)}}]} if is_tool_request else {"role": "assistant", "content": MARKER}
             response = {
                 "id": "chatcmpl_shadow_mock",
                 "object": "chat.completion",
@@ -108,11 +111,7 @@ class MockProviderHandler(BaseHTTPRequestHandler):
                 "model": "mock",
                 "service_tier": "default",
                 "choices": [
-                    {
-                        "index": 0,
-                        "message": {"role": "assistant", "content": MARKER},
-                        "finish_reason": "stop",
-                    }
+                    {"index": 0, "message": message, "finish_reason": "tool_calls" if is_tool_request else "stop"}
                 ],
                 "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
             }
@@ -196,6 +195,86 @@ class ProviderAdapterMockMatrixTests(unittest.TestCase):
 
         self.assertEqual(len(MockProviderHandler.requests), len(catalog), "every provider must hit only the loopback mock")
         self.assertEqual(failures, [], "provider adapter failures:\n" + "\n".join(failures))
+
+    def test_all_provider_adapters_normalize_function_tool_calls(self) -> None:
+        catalog = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))["providers"]
+        MockProviderHandler.requests.clear()
+        tool = {
+            "type": "function",
+            "function": {
+                "name": TOOL_NAME,
+                "description": "Get weather for a city",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"city": {"type": "string"}},
+                    "required": ["city"],
+                },
+            },
+        }
+        failures: list[str] = []
+
+        original_connect = socket.socket.connect
+        original_connect_ex = socket.socket.connect_ex
+
+        def loopback_only_connect(sock: socket.socket, address: object) -> object:
+            host = address[0] if isinstance(address, tuple) and address else None
+            if host not in {"127.0.0.1", "::1"}:
+                raise AssertionError(f"blocked non-loopback connection: {host!r}")
+            return original_connect(sock, address)  # type: ignore[arg-type]
+
+        def loopback_only_connect_ex(sock: socket.socket, address: object) -> int:
+            host = address[0] if isinstance(address, tuple) and address else None
+            if host not in {"127.0.0.1", "::1"}:
+                raise AssertionError(f"blocked non-loopback connection: {host!r}")
+            return original_connect_ex(sock, address)  # type: ignore[arg-type]
+
+        try:
+            socket.socket.connect = loopback_only_connect  # type: ignore[method-assign]
+            socket.socket.connect_ex = loopback_only_connect_ex  # type: ignore[method-assign]
+            for provider in catalog:
+                provider_id = provider["id"]
+                api_base = self.origin + BASE_PATHS[provider_id]
+                before = len(MockProviderHandler.requests)
+                try:
+                    result = completion(
+                        model=provider["model"],
+                        messages=[{"role": "user", "content": "Use get_weather for Lisbon."}],
+                        tools=[tool],
+                        tool_choice="auto",
+                        api_key="sk-shadow-test-only",
+                        api_base=api_base,
+                        temperature=0,
+                        max_tokens=32,
+                        timeout=8,
+                    )
+                    tool_calls = result.choices[0].message.tool_calls or []
+                    self.assertTrue(tool_calls, f"{provider_id} returned no normalized tool calls")
+                    self.assertEqual(tool_calls[0].function.name, TOOL_NAME, provider_id)
+                    self.assertEqual(json.loads(tool_calls[0].function.arguments), TOOL_ARGUMENTS, provider_id)
+                    self.assertEqual(len(MockProviderHandler.requests), before + 1, provider_id)
+                    request = MockProviderHandler.requests[-1]
+                    parsed_base = urlsplit(api_base)
+                    self.assertEqual(request["host"], parsed_base.netloc, provider_id)
+                    self.assertTrue(str(request["path"]).startswith(EXPECTED_PATHS[provider_id]), provider_id)
+                    self.assertTrue(request["auth_matches_test_key"], f"{provider_id} did not forward the dummy test key")
+                    self.assertTrue(request["body"].get("tools"), f"{provider_id} did not serialize the tool definition")
+                    serialized_tool = request["body"]["tools"][0]
+                    if provider_id == "anthropic":
+                        self.assertIn("input_schema", serialized_tool, provider_id)
+                    elif provider_id == "gemini":
+                        self.assertIn("function_declarations", serialized_tool, provider_id)
+                    else:
+                        self.assertIn("function", serialized_tool, provider_id)
+                        self.assertIn("parameters", serialized_tool["function"], provider_id)
+                    print(f"PASS tool-call {provider_id}: {request['path']}")
+                except Exception as exc:
+                    failures.append(f"{provider_id}: {type(exc).__name__}: {exc}")
+        finally:
+            socket.socket.connect = original_connect  # type: ignore[method-assign]
+            socket.socket.connect_ex = original_connect_ex  # type: ignore[method-assign]
+
+        self.assertEqual(len(MockProviderHandler.requests), len(catalog), "every provider must hit only the loopback mock")
+        self.assertEqual(failures, [], "provider tool-call failures:\n" + "\n".join(failures))
 
 
 if __name__ == "__main__":
