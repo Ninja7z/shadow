@@ -81,3 +81,38 @@ At this check, `socket` CLI was not installed, `SOCKET_CLI_API_TOKEN` was absent
 
 
 A final check of Socket Settings → Integrations → API Tokens displayed **“No API tokens”** and **“No OAuth applications connected”** for the organization. This confirms there is no existing organization token available to reuse; a new restricted token must be created by an organization administrator before the CLI/API path can be used.
+
+## Raw scan export recovered (2026-11-29, 20:50 BRT)
+
+The organization API token was supplied locally in `~/Desktop/TOKEN.api`. Its contents were not printed, copied into chat, committed, or added to persistent CLI configuration. The Socket CLI authenticated successfully and retrieved scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` using the read-only `socket scan view <SCAN_ID> --json` route. The CLI's organization selection was `cristnzx`; the choice was not persisted as the default organization.
+
+Raw response is retained outside the repository at `~/.cache/shadow-socket-scan-3a1157d0.json` (not a release artifact and not committed). The API response contains repeated package rows, so counts below distinguish raw records, unique package identities and distinct Socket alert IDs:
+
+| Measure | Export result |
+|---|---:|
+| Raw package records | 2,797 |
+| Unique package identities (ecosystem + name + version) | 125 |
+| Unique npm / PyPI packages | 7 / 118 |
+| Unique Socket alert IDs | 956 |
+| Unique alert IDs in `potentialVulnerability` | 47 |
+| Unique alert IDs in `gptAnomaly` | 296 |
+| Unique alert IDs in `gptSecurity` | 36 |
+| Unique alert IDs in `license` category | 57 |
+| Socket alert severities | 661 low, 295 middle; no high/critical severity values in this export |
+
+The 47 potential-vulnerability alert IDs collapse to four package/file/description signatures, representing three distinct behavior classes because one NumPy finding appears under two equivalent extracted source paths:
+
+| Package / version | Source location | Socket description / triage |
+|---|---|---|
+| `numpy==2.5.5` (optional audio lock) | `numpy/f2py/capi_maps.py` (two extracted path variants) | `.f2py_f2cmap` content is passed to `eval`. Build-time arbitrary code execution is possible if an attacker can modify the mapping file. Review whether Shadow's audio installation/build path ever consumes attacker-controlled mapping files; do not treat the package's mere presence as proof of runtime reachability. |
+| `numpy==2.5.5` (optional audio lock) | `vendored-meson/meson/mesonbuild/scripts/regen_checker.py` | Meson build helper unpickles `regeninfo.dump` / `coredata.dat`, then uses deserialized data in subprocess command construction. Risk is conditional on attacker control of build artifacts or inputs; inspect whether this helper is invoked by Shadow's build/install workflow. |
+| `pyyaml==6.0.4` (base lock, via `mcp`) | `yaml/constructor.py` | `FullConstructor` / `UnsafeConstructor` support Python-specific YAML tags and object construction. This is a capability of PyYAML, not proof that Shadow invokes unsafe loading. Shadow's `scripts/shadow.py::load_yaml` uses `yaml.safe_load`, which rejects these tags. A local uncommitted regression test currently exercises rejection of `!!python/object/apply`; retain and run it before disposition. |
+
+The two NumPy source paths are in `requirements-audio.lock`; PyYAML is pinned in `requirements.lock`. These are exact lock matches. The application-level `safe_load` evidence reduces the PyYAML exposure for Shadow's own configuration loader, but does not establish that every transitive consumer avoids unsafe loaders. NumPy's build-helper findings also need call-path/reachability review before accepting or dismissing them.
+
+The AI-related export contains 332 distinct Socket alert IDs (`gptAnomaly` + `gptSecurity`) across 30 package identities (8 packages overlap between the two types). After grouping repeated alert IDs by package, source location and description, this becomes 114 code-location/description signatures (92 anomaly + 22 security). These are scanner assessments, not 332 confirmed vulnerabilities or malware incidents. Most need source/call-path verification; the alert description and confidence are leads, not proof.
+
+**Reconciliation:** the earlier dashboard aggregate (8 potential-vulnerability signals / 35 AI-anomaly signals / 10 Python packages) does not match the raw scan export's 47 / 332 alert IDs. Do not overwrite either count or assume the dashboard report and raw export use identical grouping/window semantics. The raw export is the stronger finding-level evidence for this scan; reconcile the count difference with Socket's report semantics before closing the 1.0.0 gate.
+
+**Current disposition remains Open.** No finding is marked false positive or resolved solely from these counts. Next steps: trace the three behavior classes and the 114 AI signatures against exact locked source and Shadow call paths; review the new `safe_load` regression test; record individual dispositions and rerun the scan after any remediation. The raw JSON and API token remain outside Git.
+
