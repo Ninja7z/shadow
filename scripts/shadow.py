@@ -179,6 +179,36 @@ def save_yaml_private(path, data):
             pass
 
 
+def protect_existing_yaml_private(path):
+    """Restrict an existing local YAML file without changing its contents."""
+    if os.name == "nt":
+        # Windows ACLs are inherited from the protected installation directory;
+        # chmod mode bits do not provide a meaningful owner-only ACL boundary.
+        return
+
+    path = Path(path)
+    directory_fd = None
+    file_fd = None
+    try:
+        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        directory_fd = os.open(path.parent.resolve(strict=True), directory_flags)
+        file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        if os.open in os.supports_dir_fd:
+            file_fd = os.open(path.name, file_flags, dir_fd=directory_fd)
+        else:
+            file_fd = os.open(path, file_flags)
+        if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+            raise ValueError("The existing local gateway configuration is not a regular file.")
+        os.fchmod(file_fd, 0o600)
+    except OSError as exc:
+        raise ValueError("Unable to securely open the existing local gateway configuration.") from exc
+    finally:
+        if file_fd is not None:
+            os.close(file_fd)
+        if directory_fd is not None:
+            os.close(directory_fd)
+
+
 def local_provider_models(values):
     data = load_yaml(LOCAL_PROVIDERS, {"providers": []})
     result = []
@@ -455,6 +485,7 @@ def finish_setup(_):
     if LOCAL_CONFIG.exists():
         if not LOCAL_CONFIG.is_file():
             raise ValueError("The existing local gateway configuration is not a regular file.")
+        protect_existing_yaml_private(LOCAL_CONFIG)
         print("Configuração local existente preservada. Execute `refresh` para regenerá-la explicitamente a partir do .env e dos provedores locais.")
     else:
         cfg = build_config(values)

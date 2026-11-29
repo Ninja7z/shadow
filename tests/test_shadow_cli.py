@@ -96,6 +96,24 @@ router_settings:
             self.assertIn("preservada", output.getvalue().lower())
             self.assertIn("refresh", output.getvalue().lower())
 
+    @unittest.skipIf(os.name == "nt", "Windows file ACLs are inherited from the protected installation directory.")
+    def test_finish_setup_restricts_existing_config_permissions_without_rewriting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "config"
+            config_dir.mkdir()
+            env_path = root / ".env"
+            env_path.write_text("LITELLM_MASTER_KEY=local-test-master-key\n", encoding="utf-8")
+            config_path = config_dir / "shadow.yaml"
+            original = "# Keep user comments and values\nmodel_list: []\n"
+            config_path.write_text(original, encoding="utf-8")
+            config_path.chmod(0o644)
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "LOCAL_CONFIG", config_path), contextlib.redirect_stdout(io.StringIO()):
+                result = shadow.finish_setup(None)
+            self.assertEqual(result, 0)
+            self.assertEqual(config_path.read_text(encoding="utf-8"), original)
+            self.assertEqual(config_path.stat().st_mode & 0o777, 0o600)
+
     def test_finish_setup_generates_config_when_no_user_config_exists(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
