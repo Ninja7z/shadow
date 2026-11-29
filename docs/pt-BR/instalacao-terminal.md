@@ -55,6 +55,7 @@ Se você aceitou a instalação global:
 shadow-gateway start
 shadow-gateway status
 shadow-gateway doctor
+shadow-gateway web-shadow
 shadow-gateway provider add
 shadow-gateway provider list
 shadow-gateway provider refresh
@@ -109,6 +110,7 @@ shadow-gateway status
 - `doctor --json` emite o schema versão 1, com IDs estáveis de verificações, estados `ok`/`warning`/`error`, disponibilidade do Gateway e status opcional do Ollama. O código de saída é `0` para `ok` ou `warning` e `1` para `error`. O relatório nunca inclui chaves de API, valores do `.env`, credenciais de URLs, query strings ou caminhos locais da instalação.
 - `setup` é o caminho de reparo. Sincroniza arquivos gerenciados e dependências, preservando `.env` e a configuração local dos provedores.
 - `status` consulta o health endpoint e o catálogo de modelos. Se o LiteLLM sem banco bloquear a descoberta autenticada, o comando usa os aliases da configuração local e explica como cadastrá-los manualmente.
+- `web-shadow` inicia um painel opcional somente leitura em `http://127.0.0.1:4173`. Ele sempre se vincula ao loopback, rejeita cabeçalhos Host/Origin inesperados e exibe apenas a saúde do Gateway, disponibilidade/quantidade de modelos do Ollama e nomes dos aliases configurados. Nunca retorna credenciais nem a configuração bruta. Encerre com Ctrl+C.
 - `provider add` cadastra uma API própria OpenAI-compatible ou Anthropic Messages.
 - `provider refresh` regenera a configuração do gateway.
 - O Doctor avisa quando um alias de chat local (por exemplo, `shadow-local`, `shadow-auto` ou `router-local`) ainda usa o adaptador legado `ollama/` do LiteLLM. Chat local e chamadas de ferramentas devem usar `ollama_chat/`; mantenha `ollama/` para embeddings e reranking. O Doctor é somente leitura e nunca reescreve a configuração do usuário.
@@ -121,7 +123,7 @@ shadow-gateway status
 - Não compartilhe a chave mestra administrativa com clientes ou máquinas não confiáveis.
 - Provedores remotos continuam sujeitos às cotas, termos, preços e políticas das suas próprias contas.
 
-A ferramenta é totalmente terminal nesta fase. O comando `web-shadow` e uma interface web em localhost só serão introduzidos depois que o fluxo CLI e o gateway estiverem completos e estabilizados.
+O terminal continua sendo a interface principal e funciona sem o painel web. `web-shadow` é opcional, somente leitura e restrito a `127.0.0.1`; não é o Shadow HUB e não adiciona Skills, ferramentas ou catálogo MCP ao Gateway.
 
 
 ### Reinstalação limpa e recuperação de instalação interrompida
