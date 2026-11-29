@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-11-29
 **State:** Open, waiting for the package-level finding export
-**Latest availability check:** 2026-11-29; no package-level JSON/CSV export was present in the repository or conversation/library files, and no Socket dashboard was open in the current browser session.
+**Latest availability check:** 2026-11-29; no package-level JSON/CSV export was present in the repository or conversation/library files. PR #29's automatic Socket Project Report and Pull Request Alerts checks both passed, but the generated report link was not accessible outside the authenticated Socket session. These status checks do not provide or replace the finding-level export.
 **Release relevance:** Required before the 1.0.0 stable tag
 
 ## What the aggregate currently says
