@@ -52,3 +52,32 @@ Import the raw Socket JSON/CSV export and preserve the original finding identifi
 - The final scan/export and disposition table are retained with the release evidence.
 
 The dependency advisory audits and `THIRD_PARTY_NOTICES.md` validator are complementary controls. They do not replace this Socket finding-level review.
+
+
+## Dashboard corroboration and export route (2026-11-29, 22:55–22:57 BRT)
+
+The authenticated Socket dashboard was revisited with the repository selector set to `shadow` and the latest PR #30 scan ID `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b`.
+
+| Dashboard view | Observed result | What it does / does not establish |
+|---|---|---|
+| Top 25 CWE report | 0 occurrences in all 25 CWE categories; Socket Alert Database timestamp 22:55 on 2026-11-29; report description uses the last 24 hours | No recent CWE alert occurrences in this aggregation window. Not a historical disposition of the 8 earlier potential-vulnerability signals. |
+| OWASP Top 10 report | 0 occurrences in all 10 OWASP categories; timestamp 22:56 on 2026-11-29; report description uses the previous day | No occurrences in this aggregation window. Not proof that the old findings are resolved. |
+| Reachability report | “No reachability data available”; timestamp 22:55 | No reachability conclusion can be drawn. In particular, this must not be interpreted as “unreachable” or “not vulnerable”. |
+| Dependency inventory | 125 packages (119 direct, 6 transitive) in the dashboard snapshot | Package health scores are separate dimensions. For example `pygments@2.21.0` had overall 70 but vulnerability 100; `anyio@4.16.0` had overall 90 and vulnerability 100. Overall score is not a vulnerability count. |
+
+The Alerts route and SBOM/report routes for both the previous snapshot and the latest PR #30 scan returned Socket “Server Error” pages during this session. The aggregate reports and dependency inventory remained accessible. No alert row, stable finding ID, source path, line or code snippet could be recovered from the failing views.
+
+### Supported read-only retrieval path
+
+Socket's current documentation describes these read paths:
+
+- `socket scan view <SCAN_ID> --json` retrieves raw scan data; requires the `full-scans:list` token scope.
+- `socket scan report <SCAN_ID> --json --fold=none` returns security-policy alerts nested by ecosystem, package, version, file and line; requires `full-scans:list` and `security-policy:read`, and consumes 2 quota units.
+- The official `POST /v0/orgs/{org_slug}/full-scans/{full_scan_id}/format/csv` endpoint exports all alerts with package details; it consumes 1 quota unit and requires authenticated API access. The CLI `view` route is preferable first because it is read-only and can preserve the raw finding payload.
+
+At this check, `socket` CLI was not installed, `SOCKET_CLI_API_TOKEN` was absent, and no Socket CLI config file existed in the usual user locations. No API token was created, no credentials were read or printed, and no API access-control mechanism was bypassed. The dashboard's Free-plan access remained unchanged.
+
+**Current disposition remains Open.** The zero-count daily aggregations are useful current evidence, but they do not replace the required finding-level export. To close this gate, provide a read-only Socket API token with the documented `full-scans:list` scope (and `security-policy:read` for `scan report`), or provide the raw JSON/CSV export for scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b`. Then reconcile all findings, including AI-anomaly signals, one by one. Do not approve the 1.0.0 stable tag based on dashboard aggregates alone.
+
+
+A final check of Socket Settings → Integrations → API Tokens displayed **“No API tokens”** and **“No OAuth applications connected”** for the organization. This confirms there is no existing organization token available to reuse; a new restricted token must be created by an organization administrator before the CLI/API path can be used.
