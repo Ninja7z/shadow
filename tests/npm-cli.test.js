@@ -507,7 +507,7 @@ test('web-shadow ignores environment variables that request a non-loopback bind'
   }
 });
 
-test('web-shadow process shuts down cleanly after SIGTERM', async () => {
+test('web-shadow process shuts down and releases its port after SIGTERM', async () => {
   const installDir = createWebShadowFixture();
   const reservation = createServer();
   let child;
@@ -558,7 +558,18 @@ test('web-shadow process shuts down cleanly after SIGTERM', async () => {
       new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('web-shadow did not stop after SIGTERM')), 3000); }),
     ]);
     clearTimeout(timeout);
-    assert.deepEqual(outcome, { code: 0, signal: null }, 'web-shadow should close its listener and exit normally');
+    if (process.platform === 'win32') {
+      // Node's Windows child-process signal emulation terminates the target
+      // instead of dispatching POSIX SIGTERM to its JavaScript handler.
+      assert.deepEqual(outcome, { code: null, signal: 'SIGTERM' });
+      await new Promise((resolve, reject) => {
+        reservation.once('error', reject);
+        reservation.listen(port, '127.0.0.1', resolve);
+      });
+      await new Promise((resolve, reject) => reservation.close((error) => error ? reject(error) : resolve()));
+    } else {
+      assert.deepEqual(outcome, { code: 0, signal: null }, 'web-shadow should close its listener and exit normally');
+    }
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill('SIGKILL');
