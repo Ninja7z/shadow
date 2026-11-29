@@ -2,6 +2,14 @@
 
 The release goal is a dependable, terminal-first gateway before adding a web interface. The web experience remains the final planned delivery in the 1.0.0 milestone, not a reason to rush reliability work. The current published release and starting point for the path to the first stable version is `shadow-gateway@0.2.0` (published 2026-11-28); `0.1.9` is historical and is not the current baseline. The user-set target for `shadow-gateway@1.0.0` is **2026-12-15 at 18:00 BRT (UTC-03:00)**. This is an aggressive delivery deadline; the release gate below remains mandatory and must not be waived to hit the clock.
 
+## Current execution snapshot — 2026-11-29
+
+- **Published baseline:** `shadow-gateway@0.2.0`. All progress and release planning start here; `0.1.9` is historical only.
+- **0.3.x compatibility:** Continue CLI 1.5.47 now has exact-LiteLLM-1.111.0 real local-Qwen text and tool-loop evidence with the Qwen-specific `think: false` setting. Existing Linux evidence also covers OpenCode, Claude Code, Cline and Kilo tool loops, plus Aider file-edit E2E. Cross-platform client parity and live OpenAI/Anthropic provider checks remain separate work.
+- **0.4.x security:** PR #13 records the exact dependency/license inventory; PR #15 adds repeatable npm and Python advisory scans. The 2026-11-29 baseline found zero npm production advisories and zero known Python advisories across 113 resolved distributions. The aggregate Socket screenshot is not package-level evidence: Python/native/runtime heuristic flags remain untriaged until the full export identifies package, version and source path.
+- **0.9.0 web preparation:** an early, isolated read-only `web-shadow` MVP is under review in PR #16. It binds only to loopback, exposes Gateway/Ollama health and filtered alias names, rejects hostile Host/Origin and write methods, and does not include HUB, Skills or MCP catalogues. This is an early implementation spike, not a claim that the 0.9.0 release gate is complete.
+- **Latest main CI:** commit `4976e8a` passed Linux, Windows and macOS compatibility workflows plus the dependency-security workflow. PR #16's cross-platform CI is running independently.
+
 ## Before 1.0.0
 
 1. **Foundation:** reproducible installation, pinned dependencies, configuration and CLI onboarding.

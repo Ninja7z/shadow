@@ -1,0 +1,31 @@
+:root {
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #0b1020;
+  color: #edf2ff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 15% 0%, #182544 0, #0b1020 42rem); }
+main { width: min(960px, calc(100% - 2rem)); margin: 0 auto; padding: 3rem 0 4rem; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 2rem; }
+.brand { display: flex; align-items: center; gap: .9rem; }
+.mark { display: grid; place-items: center; width: 2.8rem; height: 2.8rem; border: 1px solid #52658e; border-radius: .9rem; color: #b7c9ff; font-weight: 800; letter-spacing: -.08em; }
+h1 { margin: 0; font-size: clamp(1.35rem, 4vw, 2rem); letter-spacing: -.04em; }
+.subtitle { margin: .25rem 0 0; color: #a9b7d3; font-size: .9rem; }
+.local { border: 1px solid #31415f; border-radius: 999px; padding: .45rem .75rem; color: #b7c9ff; font-size: .78rem; white-space: nowrap; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.card { min-width: 0; padding: 1.25rem; border: 1px solid #283957; border-radius: 1.1rem; background: rgba(18, 28, 49, .86); box-shadow: 0 16px 48px rgba(0,0,0,.16); }
+.card h2 { margin: 0 0 .85rem; color: #a9b7d3; font-size: .78rem; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
+.value { margin: 0; font-size: 1.35rem; font-weight: 750; letter-spacing: -.03em; }
+.detail { margin: .45rem 0 0; color: #a9b7d3; font-size: .85rem; overflow-wrap: anywhere; }
+.status { display: inline-flex; align-items: center; gap: .5rem; }
+.dot { width: .55rem; height: .55rem; border-radius: 50%; background: #8392ad; }
+.dot.ok { background: #4adea5; box-shadow: 0 0 0 .25rem rgba(74,222,165,.12); }
+.dot.warn { background: #f6c76b; }
+.aliases { margin-top: 1rem; }
+.aliases h2 { margin-bottom: .75rem; }
+.alias-list { display: flex; flex-wrap: wrap; gap: .55rem; margin: 0; padding: 0; list-style: none; }
+.alias-list li { padding: .5rem .7rem; border: 1px solid #344766; border-radius: .65rem; color: #d7e2fa; background: #111d34; font: .82rem ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.empty { color: #a9b7d3; font-size: .9rem; }
+footer { margin-top: 2rem; color: #7788a8; font-size: .78rem; }
+@media (max-width: 680px) { main { padding-top: 1.5rem; } header { align-items: flex-start; flex-direction: column; } .grid { grid-template-columns: 1fr; } }

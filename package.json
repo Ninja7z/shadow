@@ -16,6 +16,7 @@
   "files": [
     "bin/**",
     "src/**",
+    "web-shadow/**",
     "config/*.yaml",
     "config/mcp-hub.example.json",
     ".env.example",
