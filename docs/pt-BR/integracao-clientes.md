@@ -249,6 +249,8 @@ python scripts/shadow.py validate
 - [OpenCode: Providers](https://opencode.ai/docs/providers)
 - [Cline: OpenAI Compatible](https://docs.cline.bot/provider-config/openai-compatible)
 - [Continue: OpenAI-compatible providers](https://docs.continue.dev/customize/model-providers/top-level/openai)
+ - [Continue CLI: Configuration](https://docs.continue.dev/cli/configuration)
+ - [Continue CLI: Headless mode and tool permissions](https://docs.continue.dev/cli/headless-mode)
 - [Kilo Code: OpenAI Compatible](https://kilo.ai/docs/ai-providers/openai-compatible)
 - [Aider: OpenAI-compatible APIs](https://aider.chat/docs/llms/openai-compat.html)
 - [Claude Code: Environment settings](https://docs.anthropic.com/en/docs/claude-code/settings)
