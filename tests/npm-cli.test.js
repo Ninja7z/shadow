@@ -230,6 +230,33 @@ test('doctor JSON report is versioned, secret-safe and reports healthy component
   }
 });
 
+test('doctor --json CLI emits parseable diagnostics and preserves its failure exit code', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-doctor-json-cli-'));
+  try {
+    const cli = path.resolve('bin/shadow.js');
+    const result = spawnSync(process.execPath, [cli, 'doctor', '--json'], {
+      encoding: 'utf8',
+      timeout: 8000,
+      env: {
+        ...process.env,
+        PATH: '',
+        SHADOW_HOME: home,
+        SHADOW_BASE_URL: 'http://127.0.0.1:1',
+      },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 1);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.schemaVersion, 1);
+    assert.equal(report.command, 'doctor');
+    assert.equal(report.status, 'error');
+    assert.equal(report.gateway.status, 'offline');
+    assert.equal(result.stderr, '');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('doctor JSON report exits unhealthy when Gateway health cannot be reached', async () => {
   const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-doctor-json-offline-'));
   try {
