@@ -30,6 +30,15 @@ WINDOWS_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 WINDOWS_SYNCHRONIZE = 0x00100000
 
 
+def opencode_service_process_access_mask() -> int:
+    """Rights needed to verify, terminate and wait for the isolated helper."""
+    return (
+        WINDOWS_PROCESS_TERMINATE
+        | WINDOWS_PROCESS_QUERY_LIMITED_INFORMATION
+        | WINDOWS_SYNCHRONIZE
+    )
+
+
 class MockAPIHandler(BaseHTTPRequestHandler):
     server: "MockAPIServer"
 
@@ -346,13 +355,7 @@ def _stop_opencode_service_process(pid: int, expected_executable: Path) -> bool:
     process.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
     process.restype = wintypes.HANDLE
 
-    handle = process(
-        WINDOWS_PROCESS_TERMINATE
-        | WINDOWS_PROCESS_QUERY_LIMITED_INFORMATION
-        | WINDOWS_SYNCHRONIZE,
-        False,
-        pid,
-    )  # WaitForSingleObject requires SYNCHRONIZE access
+    handle = process(opencode_service_process_access_mask(), False, pid)
     if not handle:
         # The helper may already have exited between the CLI return and cleanup.
         if ctypes.get_last_error() in (87, 1168):  # ERROR_INVALID_PARAMETER / ERROR_NOT_FOUND
