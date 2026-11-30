@@ -1,6 +1,14 @@
+import contextlib
+import csv
+import io
+import json
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from scripts.socket_export_ledger import build_ledger
+from scripts.socket_export_ledger import build_ledger, main
 
 
 def alert(key, *, file=None, start=None, end=None, action="ignore", props=None):
@@ -181,6 +189,43 @@ class SocketExportLedgerTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "missing its stable alert key"):
             build_ledger(payload)
+
+    def test_cli_writes_register_and_summary_files(self):
+        payload = {
+            "data": [
+                {
+                    "id": "record-1",
+                    "type": "pypi",
+                    "name": "demo",
+                    "version": "1.0",
+                    "manifestFiles": [{"file": "requirements.lock"}],
+                    "alerts": [alert("cli-key", file="demo.py", start=10, end=15)],
+                }
+            ]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "scan.json"
+            output = root / "register.csv"
+            summary = root / "summary.json"
+            source.write_text(json.dumps(payload), encoding="utf-8")
+            stdout = io.StringIO()
+            argv = [
+                "socket_export_ledger.py",
+                str(source),
+                str(output),
+                "--summary",
+                str(summary),
+            ]
+            with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(stdout):
+                self.assertEqual(main(), 0)
+            with output.open(encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["alert_key"], "cli-key")
+            self.assertEqual(rows[0]["file_locations"], "demo.py:10-15")
+            self.assertEqual(json.loads(summary.read_text(encoding="utf-8"))["unique_alert_keys"], 1)
+            self.assertIn('"unique_alert_keys": 1', stdout.getvalue())
 
     def test_rejects_payload_without_data_array(self):
         with self.assertRaises(ValueError):
