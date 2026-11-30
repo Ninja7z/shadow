@@ -2427,6 +2427,8 @@ test('soundfile is optional and isolated in its own hash-locked audio dependency
   const lock = fs.readFileSync(path.resolve('requirements.lock'), 'utf8');
   const audioRequirements = fs.readFileSync(path.resolve('requirements-audio.txt'), 'utf8');
   const audioLock = fs.readFileSync(path.resolve('requirements-audio.lock'), 'utf8');
+  const englishInstall = fs.readFileSync(path.resolve('docs/terminal-installation.md'), 'utf8');
+  const portugueseInstall = fs.readFileSync(path.resolve('docs/pt-BR/instalacao-terminal.md'), 'utf8');
   const packageJson = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
   const runtimeFiles = fs.readFileSync(path.resolve('src/installer.js'), 'utf8');
   const notice = fs.readFileSync(path.resolve('THIRD_PARTY_NOTICES.md'), 'utf8');
@@ -2437,6 +2439,12 @@ test('soundfile is optional and isolated in its own hash-locked audio dependency
   assert.match(audioLock, /^soundfile==0\.14\.0 \\/mu);
   assert.equal([...audioLock.matchAll(/^[A-Za-z0-9_.-]+==/gmu)].length, 5);
   assert.match(audioLock, /--hash=sha256:[a-f0-9]{64}/u);
+  for (const [guide, content] of [['English', englishInstall], ['Portuguese', portugueseInstall]]) {
+    const audioCommands = content.split(/\r?\n/u).filter((line) => line.includes('requirements-audio.lock'));
+    assert.equal(audioCommands.length, 2, `${guide} guide should document Linux/macOS and Windows audio installs`);
+    assert.ok(audioCommands.every((line) => line.includes('--require-hashes') && line.includes('--only-binary=:all:')),
+      `${guide} guide must require hashes and wheels only for optional audio dependencies`);
+  }
   for (const file of ['requirements-audio.txt', 'requirements-audio.lock']) {
     assert.ok(packageJson.files.includes(file));
     assert.match(runtimeFiles, new RegExp(file.replace('.', '\\.'), 'u'));

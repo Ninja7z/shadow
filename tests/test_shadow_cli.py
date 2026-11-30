@@ -105,6 +105,20 @@ class GeneratedConfigTests(unittest.TestCase):
                     shadow.load_yaml(local, {"providers": []})
             self.assertEqual(outside.read_text(encoding="utf-8"), "providers: []\\n")
 
+    def test_load_yaml_rejects_python_object_apply_tags(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "config"
+            config_dir.mkdir()
+            config_path = config_dir / "shadow.yaml"
+            config_path.write_text(
+                "!!python/object/apply:os.system ['echo SOCKET_YAML_TAG_EXECUTED']\n",
+                encoding="utf-8",
+            )
+            with patch.object(shadow, "ROOT", root):
+                with self.assertRaises(yaml.constructor.ConstructorError):
+                    shadow.load_yaml(config_path, {})
+
     def test_env_writer_round_trips_values_portably(self):
         with tempfile.TemporaryDirectory() as directory:
             env_path = Path(directory) / ".env"

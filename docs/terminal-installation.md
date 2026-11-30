@@ -89,13 +89,13 @@ LiteLLM 1.111.0 loads `soundfile` lazily only when audio/transcription processin
 
 ```bash
 # Linux / macOS
-~/.shadow/bin/uv pip install --python ~/.shadow/.venv/bin/python --require-hashes -r ~/.shadow/requirements-audio.lock
+~/.shadow/bin/uv pip install --python ~/.shadow/.venv/bin/python --require-hashes --only-binary=:all: -r ~/.shadow/requirements-audio.lock
 
 # Windows PowerShell
-& "$HOME\.shadow\bin\uv.exe" pip install --python "$HOME\.shadow\.venv\Scripts\python.exe" --require-hashes -r "$HOME\.shadow\requirements-audio.lock"
+& "$HOME\.shadow\bin\uv.exe" pip install --python "$HOME\.shadow\.venv\Scripts\python.exe" --require-hashes --only-binary=:all: -r "$HOME\.shadow\requirements-audio.lock"
 ```
 
-The audio set adds `numpy` and `soundfile` (plus any shared pinned dependencies). Replace `~/.shadow` in these commands with your configured `SHADOW_HOME` path when it differs. The Linux `soundfile` wheel bundles LGPL/BSD codec components; review `THIRD_PARTY_NOTICES.md` and satisfy the applicable license conditions before redistributing an audio-enabled runtime. Reapply this optional lock after a clean runtime rebuild if audio support is still required.
+The audio set adds `numpy` and `soundfile` (plus any shared pinned dependencies). The wheel-only constraint is intentional: it prevents NumPy source-build hooks from running during the supported audio install. If a matching wheel is unavailable for your platform, stop rather than falling back to a source build. Replace `~/.shadow` in these commands with your configured `SHADOW_HOME` path when it differs. The Linux `soundfile` wheel bundles LGPL/BSD codec components; review `THIRD_PARTY_NOTICES.md` and satisfy the applicable license conditions before redistributing an audio-enabled runtime. Reapply this optional lock after a clean runtime rebuild if audio support is still required.
 
 ## Diagnostics
 
