@@ -5,16 +5,15 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import venv
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 
-def venv_executables(root: Path, *, windows: bool | None = None) -> tuple[Path, Path]:
+def venv_executables(root: Path, *, windows: bool | None = None) -> tuple[PurePath, PurePath]:
     if windows is None:
         windows = os.name == "nt"
-    root_path = PureWindowsPath(root) if windows else Path(root)
+    root_path = PureWindowsPath(root) if windows else PurePosixPath(root)
     scripts = root_path / ("Scripts" if windows else "bin")
     python = scripts / ("python.exe" if windows else "python")
     return python, scripts
