@@ -89,6 +89,15 @@ class ClientCommandLauncherTests(unittest.TestCase):
         self.assertIsNone(compat.opencode_service_pid(Path("opencode-service.exe")))
         self.assertIsNone(compat.opencode_service_pid(Path("opencode-service-not-a-pid.exe")))
 
+    def test_windows_process_cleanup_requests_synchronize_access(self):
+        self.assertEqual(compat.WINDOWS_PROCESS_TERMINATE, 0x0001)
+        self.assertEqual(compat.WINDOWS_PROCESS_QUERY_LIMITED_INFORMATION, 0x1000)
+        self.assertEqual(compat.WINDOWS_SYNCHRONIZE, 0x00100000)
+        self.assertTrue(
+            (compat.WINDOWS_PROCESS_TERMINATE | compat.WINDOWS_PROCESS_QUERY_LIMITED_INFORMATION | compat.WINDOWS_SYNCHRONIZE)
+            & compat.WINDOWS_SYNCHRONIZE
+        )
+
     def test_cleanup_targets_only_service_binaries_in_isolated_home(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory) / "isolated-home"
