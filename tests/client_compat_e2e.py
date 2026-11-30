@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,7 @@ from typing import Any
 MARKER = "CLIENT_E2E_OK"
 MODEL = "shadow-local"
 DUMMY_KEY = "shadow-client-e2e-dummy-key"
+IS_WINDOWS = os.name == "nt"
 
 
 class MockAPIHandler(BaseHTTPRequestHandler):
@@ -320,6 +322,97 @@ def run_client(
     return combined
 
 
+
+
+def opencode_service_pid(executable_path: Path) -> int | None:
+    """Return the PID encoded in an OpenCode service executable filename."""
+    match = re.fullmatch(r"opencode-service-(\d+)-[0-9a-f]+\.exe", executable_path.name, re.IGNORECASE)
+    return int(match.group(1)) if match else None
+
+
+def _stop_opencode_service_process(pid: int, expected_executable: Path) -> bool:
+    """Stop a service only when the PID still points at this isolated executable."""
+    if not IS_WINDOWS:
+        return False
+
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    process = kernel32.OpenProcess
+    process.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    process.restype = wintypes.HANDLE
+
+    handle = process(0x0001 | 0x1000, False, pid)  # PROCESS_TERMINATE | QUERY_LIMITED_INFORMATION
+    if not handle:
+        # The helper may already have exited between the CLI return and cleanup.
+        if ctypes.get_last_error() in (87, 1168):  # ERROR_INVALID_PARAMETER / ERROR_NOT_FOUND
+            return False
+        raise ClientCompatibilityError(
+            f"Could not inspect the isolated OpenCode service process {pid} "
+            f"(WinError {ctypes.get_last_error()})"
+        )
+
+    try:
+        image_path = kernel32.QueryFullProcessImageNameW
+        image_path.argtypes = (
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        )
+        image_path.restype = wintypes.BOOL
+        buffer = ctypes.create_unicode_buffer(32768)
+        size = wintypes.DWORD(len(buffer))
+        if not image_path(handle, 0, buffer, ctypes.byref(size)):
+            raise ClientCompatibilityError(
+                f"Could not resolve the image path for isolated OpenCode service {pid} "
+                f"(WinError {ctypes.get_last_error()})"
+            )
+
+        # samefile handles Windows case folding and short (8.3) path aliases.
+        try:
+            matches = os.path.samefile(buffer.value, str(expected_executable))
+        except OSError as exc:
+            raise ClientCompatibilityError(
+                f"Could not verify the isolated OpenCode service executable for PID {pid}: {exc}"
+            ) from exc
+        if not matches:
+            # Never terminate a process merely because its PID was reused.
+            return False
+
+        terminate = kernel32.TerminateProcess
+        terminate.argtypes = (wintypes.HANDLE, wintypes.UINT)
+        terminate.restype = wintypes.BOOL
+        wait = kernel32.WaitForSingleObject
+        wait.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        wait.restype = wintypes.DWORD
+
+        if not terminate(handle, 1) and wait(handle, 0) != 0:
+            raise ClientCompatibilityError(
+                f"Could not stop the isolated OpenCode service process {pid} "
+                f"(WinError {ctypes.get_last_error()})"
+            )
+        if wait(handle, 5000) != 0:
+            raise ClientCompatibilityError(f"OpenCode service process {pid} did not exit during cleanup")
+        return True
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def cleanup_opencode_service_processes(home: Path) -> None:
+    """Stop only OpenCode service binaries created beneath this test's isolated HOME."""
+    if not IS_WINDOWS:
+        return
+    service_directory = home / ".cache" / "opencode"
+    if not service_directory.is_dir():
+        return
+    for service_executable in service_directory.glob("opencode-service-*-*.exe"):
+        pid = opencode_service_pid(service_executable)
+        if pid is not None and _stop_opencode_service_process(pid, service_executable):
+            print(f"PASS OpenCode helper process {pid} stopped before temporary-directory cleanup")
+
+
 def check_request(
     server: MockAPIServer,
     label: str,
@@ -364,22 +457,26 @@ def run_opencode(server: MockAPIServer, root: Path, base_url: str) -> None:
     opencode = executable("opencode")
     opencode_env = env.copy()
     opencode_env["PWD"] = str(work)
-    models = run_subprocess(
-        [opencode, "models"], cwd=str(work), env=opencode_env,
-        capture_output=True, text=True, errors="replace", timeout=30, check=True,
-    )
-    if f"shadow/{MODEL}" not in models.stdout:
-        raise ClientCompatibilityError(f"OpenCode did not register the project model: {models.stdout[-2000:]}")
-    # --standalone runs an isolated stdio server for this CLI invocation and
-    # shuts it down on exit. This avoids attaching to the maintainer's daemon.
-    request_start = len(server.received)
-    run_client(
-        "OpenCode",
-        [opencode, "run", "--standalone", "--model", f"shadow/{MODEL}", "--format", "json", f"Reply with exactly {MARKER} and nothing else."],
-        cwd=work,
-        env=env,
-    )
-    check_request(server, "OpenCode", "/v1/chat/completions", start_index=request_start)
+    try:
+        models = run_subprocess(
+            [opencode, "models"], cwd=str(work), env=opencode_env,
+            capture_output=True, text=True, errors="replace", timeout=30, check=True,
+        )
+        if f"shadow/{MODEL}" not in models.stdout:
+            raise ClientCompatibilityError(f"OpenCode did not register the project model: {models.stdout[-2000:]}")
+        # --standalone avoids attaching to the maintainer's daemon. OpenCode
+        # still leaves a per-HOME helper process on Windows, so stop that
+        # exact isolated executable before TemporaryDirectory removes its files.
+        request_start = len(server.received)
+        run_client(
+            "OpenCode",
+            [opencode, "run", "--standalone", "--model", f"shadow/{MODEL}", "--format", "json", f"Reply with exactly {MARKER} and nothing else."],
+            cwd=work,
+            env=env,
+        )
+        check_request(server, "OpenCode", "/v1/chat/completions", start_index=request_start)
+    finally:
+        cleanup_opencode_service_processes(Path(env["HOME"]))
 
 
 def run_claude(server: MockAPIServer, root: Path, base_url: str) -> None:
