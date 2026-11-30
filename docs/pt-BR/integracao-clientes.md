@@ -250,7 +250,7 @@ python scripts/shadow.py validate
 
 - LITELLM_MASTER_KEY é administrativa. Use-a somente em uma instalação local individual.
 - Não exponha 127.0.0.1:4000 diretamente na rede ou internet.
-- Para múltiplos usuários ou dispositivos, configure PostgreSQL e chaves virtuais LiteLLM com escopos, limites e orçamentos próprios antes de compartilhar o serviço.
+- O modo multiusuário ou compartilhado entre dispositivos ainda não é suportado. Não habilite `DATABASE_URL`, `model_info.access_groups` não vazio nem chaves virtuais/escopos de equipe do LiteLLM com banco de dados. O filtro de grupos da versão fixada do LiteLLM não falha fechado quando nenhum grupo corresponde; o Shadow recusa essas configurações até haver uma correção upstream e testes específicos.
 - Mantenha chaves de provedores somente no ambiente privado do Shadow.
 - O gateway não transforma um plano gratuito em uso ilimitado nem elimina limites ou cobranças do provedor.
 

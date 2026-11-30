@@ -348,7 +348,7 @@ A instalação básica do gateway não autoriza contas externas automaticamente.
 - Não compartilhe `.env`, `config/shadow.yaml`, `config/providers.local.yaml`, tokens OAuth ou arquivos de sessão.
 - Nunca coloque chaves upstream nas configurações dos agentes.
 - Provedores remotos recebem as requisições encaminhadas. Confira políticas de retenção e privacidade antes de enviar dados sensíveis.
-- Para vários usuários ou dispositivos, configure autenticação por chaves virtuais LiteLLM, orçamento, limites, TLS e rede privada antes de compartilhar o serviço.
+- O modo multiusuário ou compartilhado ainda não é suportado. Não configure `DATABASE_URL`, `model_info.access_groups` nem chaves virtuais/escopos de equipe LiteLLM com banco de dados. O filtro de grupos da versão fixada do LiteLLM não falha fechado quando nenhum grupo corresponde; o Shadow bloqueia essas opções até uma correção upstream e testes específicos de autorização.
 
 ### O que “grátis” significa aqui
 

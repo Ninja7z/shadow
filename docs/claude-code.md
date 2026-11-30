@@ -23,7 +23,7 @@ Use the exact model alias returned by GET /v1/models. The gateway root is intent
 
 Claude Code receives only the local LITELLM_MASTER_KEY. Upstream provider keys stay in Shadow's private .env and must never be copied into Claude Code settings.
 
-The master key is administrative. Keep this setup on a single-user local machine bound to 127.0.0.1. For shared or remote deployments, configure scoped LiteLLM virtual keys and network protections before connecting clients.
+The master key is administrative. Keep this setup on a single-user local machine bound to 127.0.0.1. Multi-user/shared or remote deployments are currently unsupported: database-backed virtual keys, team scopes and non-empty `model_info.access_groups` remain blocked because the pinned LiteLLM access-group filter is not fail-closed on an empty match. Do not expose this local master-key setup to other users or devices.
 
 ## Capabilities and limitations
 

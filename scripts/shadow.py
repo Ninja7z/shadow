@@ -654,11 +654,59 @@ def refresh(_):
     return 0
 
 
+def unsupported_authorization_config(config, environment):
+    """Return a safe explanation when unsupported DB/group authorization is enabled.
+
+    LiteLLM's pinned router-core access-group filter currently returns the original
+    deployment list when a scoped key's allowed groups have an empty intersection
+    with a model's configured groups. Shadow therefore does not support either
+    database-backed virtual-key/team authorization or model_info.access_groups yet.
+    """
+    general_settings = config.get("general_settings", {}) if isinstance(config, dict) else {}
+    if not isinstance(general_settings, dict):
+        general_settings = {}
+
+    database_configured = bool(
+        general_settings.get("database_url")
+        or general_settings.get("DATABASE_URL")
+        or (environment or {}).get("DATABASE_URL")
+    )
+    access_groups_configured = False
+    model_list = config.get("model_list", []) if isinstance(config, dict) else []
+    if isinstance(model_list, list):
+        for deployment in model_list:
+            if not isinstance(deployment, dict):
+                continue
+            model_info = deployment.get("model_info", {})
+            if isinstance(model_info, dict) and model_info.get("access_groups"):
+                access_groups_configured = True
+                break
+
+    if database_configured or access_groups_configured:
+        return (
+            "O Shadow ainda não oferece suporte a DATABASE_URL/database_url nem a "
+            "model_info.access_groups não vazio. O filtro de grupos da versão "
+            "fixada do LiteLLM não falha fechado quando nenhum grupo configurado "
+            "corresponde; por isso, chaves virtuais com banco e escopos de equipe "
+            "permanecem desativados até uma correção upstream ser verificada e o "
+            "Shadow incluir testes específicos de autorização. Remova a URL do "
+            "banco e as entradas access_groups; mantenha o gateway no modo local "
+            "com chave mestra."
+        )
+    return None
+
+
 def validate(_):
     if read_private_text(LOCAL_CONFIG, missing_ok=True) is None:
         print("Execute setup primeiro.")
         return 2
     cfg = load_yaml(LOCAL_CONFIG, {})
+    environment = os.environ.copy()
+    environment.update(read_env())
+    unsupported = unsupported_authorization_config(cfg, environment)
+    if unsupported:
+        print("Configuração não suportada: " + unsupported)
+        return 2
     names = [item["model_name"] for item in cfg.get("model_list", [])]
     if len(names) != len(set(names)) or not {"shadow-local", "shadow-auto"}.issubset(names):
         print("Config inválida.")
@@ -671,14 +719,19 @@ def start(args):
     if read_private_text(LOCAL_CONFIG, missing_ok=True) is None:
         print("Execute setup primeiro.")
         return 2
+    cfg = load_yaml(LOCAL_CONFIG, {})
+    values = read_env()
+    env = os.environ.copy()
+    env.update(values)
+    unsupported = unsupported_authorization_config(cfg, env)
+    if unsupported:
+        print("Configuração não suportada: " + unsupported)
+        return 2
     if not private_path_exists(litellm_bin()):
         raise ValueError("LiteLLM executable is missing or uses an unsafe managed path.")
-    values = read_env()
     if not values.get("LITELLM_MASTER_KEY"):
         print("Chave local ausente. Execute setup.")
         return 2
-    env = os.environ.copy()
-    env.update(values)
     cmd = [str(litellm_bin()), "--config", str(LOCAL_CONFIG), "--host", "127.0.0.1", "--port", str(args.port)]
     print(f"Shadow API em http://127.0.0.1:{args.port}; Ctrl+C encerra.")
     return subprocess.call(cmd, cwd=ROOT, env=env)
