@@ -280,10 +280,11 @@ export async function listenWebShadow(server, port = DEFAULT_PORT) {
 export async function startWebShadow({ installDir, packageRoot, port = DEFAULT_PORT, baseUrl } = {}) {
   const server = createWebShadowServer({ installDir, packageRoot, baseUrl });
   const address = await listenWebShadow(server, port);
-  const url = 'http://' + LOOPBACK_HOST + ':' + address.port + '/';
-  console.log('Shadow Web is running at ' + url);
-  console.log('Read-only local dashboard. Press Ctrl+C to stop.');
-  return new Promise((resolve) => {
+  // Install termination handlers before announcing readiness. Service managers
+  // and launchers may send SIGTERM as soon as the readiness marker is written;
+  // publishing that marker first leaves a race where Node applies the default
+  // signal action instead of closing the listener gracefully.
+  const stopped = new Promise((resolve) => {
     let closing = false;
     const close = () => {
       if (closing) return;
@@ -299,6 +300,10 @@ export async function startWebShadow({ installDir, packageRoot, port = DEFAULT_P
     process.once('SIGINT', close);
     process.once('SIGTERM', close);
   });
+  const url = 'http://' + LOOPBACK_HOST + ':' + address.port + '/';
+  console.log('Shadow Web is running at ' + url);
+  console.log('Read-only local dashboard. Press Ctrl+C to stop.');
+  return stopped;
 }
 
 export const WEB_SHADOW_DEFAULT_PORT = DEFAULT_PORT;
