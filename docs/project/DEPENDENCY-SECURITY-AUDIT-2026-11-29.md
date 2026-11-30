@@ -99,11 +99,13 @@ To make progress without guessing which packages Socket flagged, the exact hash-
 
 The `mcp==2.3.0` distribution is present because the pinned LiteLLM `proxy` extra declares it as a dependency. Consequently, the upstream LiteLLM app contains `/mcp`, `/mcp/proxy`, `/toolset/{toolset_name}/mcp` and `/{mcp_server_name}/mcp` transport routes. This is an upstream LiteLLM capability, not a Shadow HUB or a Shadow-added tool integration. In the exact 1.111.0 environment, the global MCP tool registry contained **zero registered tools**; the public Shadow runtime example config contains no MCP server/toolset definitions, and no skills or agents are configured by the Gateway. The current project continues to ship no MCP tool catalog, skills, or agent orchestration as part of the Gateway. If a future configuration change adds MCP servers or tools, it requires a separate explicit scope and security review.
 
-### What remains unresolved
+### Socket evidence recovered after this audit snapshot
 
-- The Socket screenshot's 8 potential-vulnerability instances and 35 AI-anomaly instances across 10 packages still cannot be assigned to exact packages/versions/paths from the aggregate image.
-- The screenshot's native-code, URL, environment, filesystem and shell totals may aggregate multiple platforms and package surfaces; they are not numerically comparable to the Linux-only AST/wheel inventory above.
-- Obtain the full Socket export with package name, version, file path, finding category, code excerpt and advisory/reference ID before closing those findings. Do not label the remaining AI findings false positives based on these independent counts.
+The original screenshot aggregates (8 potential-vulnerability / 35 AI-anomaly / 10 Python packages) remain historical observations from this audit baseline; the screenshot metadata retained at the time did not include a Socket scan ID, query configuration or timestamp. They cannot be numerically compared with the later identified raw scan without that missing metadata.
+
+The later raw scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` (commit `508fbca`, 2026-11-29) is now recorded in [`SOCKET-FINDING-DISPOSITION.md`](SOCKET-FINDING-DISPOSITION.md), with a 956-row unique-key register. Its 2,797 package records contain 125 unique package identities, 8,213 alert occurrences, 956 stable alert keys and 122 alert-bearing package versions. The same scan's `fold=version` policy report returns the 122 package/version rows, `healthy=true`, all `ignore`, and `includeLicensePolicy=false`; this is a policy-folded view, not a clean-scan verdict. Every raw key remains open until individually dispositioned. The raw JSON and API token remain outside Git.
+
+Do not label the remaining AI/behavior/license findings false positives based only on the aggregate screenshot, the independent AST/wheel inventory or the folded policy report. See the current Socket disposition for the exact unit mapping, package map and remaining gates.
 
 ## License findings and commercial boundary
 
