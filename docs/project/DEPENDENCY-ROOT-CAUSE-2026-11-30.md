@@ -8,18 +8,18 @@ The resulting `requirements.lock` pinned 116 Python distributions. Socket's raw 
 
 ## What was removed from the default runtime
 
-The current Shadow config has 48 deployments and no Azure AD token, Azure Blob cache/storage, Polars reporting/export, or Pyroscope profiler configuration. The project source also has no direct imports of those integrations. The following explicit roots were therefore removed from `requirements.txt`, and the lock was regenerated with hashes:
+The current Shadow config has 48 deployments and no Azure AD token, Azure Blob cache/storage, Polars reporting/export, or Pyroscope profiler configuration. The project source also has no direct imports of those integrations. The running 48-deployment config has zero Azure/AWS deployments, no Polars reporting integration, and no Pyroscope profiler configuration. The following explicit roots were therefore removed from `requirements.txt`, and the lock was regenerated with hashes:
 
 - `azure-identity` and `azure-storage-blob` (plus `azure-core`, `isodate`, `msal`, and `msal-extensions` transitives)
 - `polars` (plus `polars-runtime-32`)
 - `pyroscope-io`
 
-This removes nine package identities from the core lock: 116 -> 107. The clean install for Linux resolves 103 distributions due to platform markers. The active managed environment was synchronized to this lock; a pre-change package freeze was saved at `~/.shadow/.cache/pre-prune-freeze-20261130.txt` for audit/rollback reference.
+This removes nine package identities from the core lock: 116 -> 107. The clean Linux install resolves 103 distributions from the 107 pinned core entries (platform markers account for the difference). The active managed environment was synchronized to this lock; a pre-change package freeze was saved at `~/.shadow/.cache/pre-prune-freeze-20261130.txt` for audit/rollback reference.
 
 ## What remains, and why
 
-- `mcp` and `expression` remain because LiteLLM 1.111.0 imports its MCP server database / outbound-credential modules while importing the proxy server, even when Shadow has no MCP server configured. A clean-runtime startup test without `expression` failed at that import chain; with both dependencies present the gateway started and passed readiness. Shadow's own MCP Hub remains a separate component; this is an upstream LiteLLM import-time dependency, not proof that Shadow has an MCP server enabled.
-- `boto3` remains because it is a base dependency declared by LiteLLM itself and is needed for AWS/Bedrock provider support.
+- `mcp` and `expression` remain because LiteLLM 1.111.0 imports both unconditionally while importing the proxy server. This was tested one at a time in disposable clean environments: removing `mcp` fails at `proxy_server.py → mcp_server/catalog.py → mcp.shared.exceptions`; removing `expression` fails at `mcp_server/outbound_credentials/types.py`. With both present, `from litellm.proxy.proxy_server import app` succeeds. Shadow's own MCP Hub remains separate; their presence is an upstream LiteLLM import-time dependency, not proof that Shadow has an MCP server enabled.
+- `boto3` remains because LiteLLM 1.111.0 declares it as an unconditional package dependency (and again in its proxy extra). It is not an independently injected Shadow integration.
 - `numpy` and `soundfile` remain only in the separate optional audio lock. They are not installed in the standard runtime. The optional lock is still tracked and audited rather than silently ignored.
 
 ## Validation
@@ -27,9 +27,26 @@ This removes nine package identities from the core lock: 116 -> 107. The clean i
 - Fresh isolated install from the regenerated core lock with `--require-hashes --only-binary=:all:` succeeded.
 - LiteLLM 1.111.0 proxy started against the existing private config, served `/health/readiness`, and loaded all 48 model deployments without changing provider credentials or config.
 - Live managed environment synchronized to the pruned lock; systemd service returned active and readiness healthy on `127.0.0.1:4000`.
-- Python unit tests: 97 passed.
-- Node CLI tests: 102 passed.
+- Python unit tests: 109 passed.
+- Node CLI tests: 104 passed.
 - Third-party notice inventory validator: passed (107 core pins, 2 optional audio additions, 7 npm packages).
 - `pip-audit` across core and optional audio locks: no known vulnerabilities found.
 
 This is a dependency-scope reduction, not a claim that every Socket alert is resolved. PyYAML remains a core dependency; NumPy remains in the optional audio lock. Socket policy suppression (`ignore`) is not remediation.
+
+
+## Reconciliation against the original Socket export
+
+The original scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` was re-aggregated by exact package/version and alert key on 2026-11-30. It contained 2,797 package records, 125 unique package identities, 956 unique alert IDs and 8,213 alert occurrences.
+
+| Dependency group in the old scan | Unique alert IDs | Alert occurrences | Relevant finding types |
+|---|---:|---:|---|
+| Nine integrations removed from the default core lock (Azure/MSAL, Polars and Pyroscope) | 45 | 86 | 8 `gptAnomaly`, 2 `gptSecurity`; zero `potentialVulnerability` |
+| Optional audio packages (`numpy` + `soundfile`) | 147 | 937 | 30 `potentialVulnerability`, 72 `gptAnomaly`, 19 `gptSecurity` |
+| Full old export | 956 | 8,213 | 47 `potentialVulnerability`, 296 `gptAnomaly`, 36 `gptSecurity` |
+
+All 45 alert IDs attributed to the nine removed core packages were exclusive to those packages; none was shared with a retained package. The optional-audio group’s 147 IDs were also exclusive to `numpy` / `soundfile`. The two packages are intentionally supported only through `requirements-audio.lock`; they are not installed in the default runtime. The full-source Socket scan includes optional lock files, so these alerts remain visible in a full-project scan even though they are not part of the default runtime.
+
+The 47 historical `potentialVulnerability` IDs have an exact attribution: 30 belong to `numpy==2.5.5` in the optional audio lock and 17 to `pyyaml==6.0.4` in the core lock. The NumPy alerts describe F2PY/Meson source-build helpers; the supported audio install uses hash-locked wheels only (`--only-binary=:all:`), so those source-build hooks are not executed. The PyYAML alerts describe generic `FullConstructor` / `UnsafeConstructor` support. Shadow’s loader uses `yaml.safe_load`, and the existing regression test verifies that `!!python/object/apply` is rejected. These are Socket source-pattern findings, not 47 confirmed CVEs; pip-audit reports zero known advisories across the core and optional audio locks.
+
+This accounting is historical attribution, not a claim that the new scan has completed. A new temporary Socket scan was created for branch `security/minimal-proxy-runtime-trim` with `tmp=true`; it did not replace the main alerts-page scan. Socket accepted 14 files and assigned scan ID `9ee03f2d-2917-439d-a129-820843f7f7a9` ([temporary report](https://socket.dev/dashboard/org/cristnzx/sbom/9ee03f2d-2917-439d-a129-820843f7f7a9)). Detailed scan-view retrieval is pending a credential-use review. The PR’s Socket pull-request check separately reports **No new dependency alerts** compared with the target branch.
