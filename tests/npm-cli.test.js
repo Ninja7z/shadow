@@ -568,7 +568,14 @@ test('web-shadow process shuts down and releases its port after SIGTERM', async 
       });
       await new Promise((resolve, reject) => reservation.close((error) => error ? reject(error) : resolve()));
     } else {
-      assert.deepEqual(outcome, { code: 0, signal: null }, 'web-shadow should close its listener and exit normally');
+      // The test sends SIGTERM immediately after the readiness marker. A clean
+      // exit proves the signal handler was installed before readiness was
+      // announced, and that the listener was closed before process exit.
+      assert.deepEqual(
+        outcome,
+        { code: 0, signal: null },
+        'web-shadow should install its signal handler before announcing readiness',
+      );
     }
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
