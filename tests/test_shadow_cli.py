@@ -286,6 +286,14 @@ router_settings:
                 self.assertEqual(config_path.stat().st_mode & 0o777, 0o600)
             self.assertEqual(list(config_dir.glob(".shadow.yaml.*.tmp")), [])
 
+    def test_generated_config_does_not_enable_model_access_groups_or_database_auth(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        self.assertNotIn("database_url", config.get("general_settings", {}))
+        self.assertNotIn("DATABASE_URL", config.get("general_settings", {}))
+        for deployment in config["model_list"]:
+            self.assertNotIn("access_groups", deployment.get("model_info", {}))
+            self.assertNotIn("team_id", deployment.get("model_info", {}))
+
     def test_local_only_config_has_no_remote_provider(self):
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
         names = [item["model_name"] for item in config["model_list"]]
@@ -676,6 +684,37 @@ class OnboardingTests(unittest.TestCase):
         import subprocess
         result = subprocess.run([sys.executable, str(MODULE), "--help"], text=True, capture_output=True, check=True)
         self.assertIn("onboard", result.stdout)
+
+
+class RuntimeProvisioningTests(unittest.TestCase):
+    def _assert_core_install_is_wheel_only(self, uv_path):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            requirements = root / "requirements.lock"
+            requirements.write_text("litellm==1.111.0\n", encoding="utf-8")
+            venv = root / ".venv"
+            python_path = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+            with patch.object(shadow, "ROOT", root), \
+                 patch.object(shadow, "VENV", venv), \
+                 patch.object(shadow, "pybin", return_value=python_path), \
+                 patch.object(shadow, "private_path_exists", return_value=True), \
+                 patch.object(shadow.shutil, "which", return_value=uv_path), \
+                 patch.object(shadow.subprocess, "run") as run:
+                shadow.ensure_venv()
+
+            install_calls = [call.args[0] for call in run.call_args_list if "install" in call.args[0]]
+            self.assertTrue(install_calls)
+            install_command = install_calls[-1]
+            self.assertIn("--require-hashes", install_command)
+            self.assertIn("--only-binary=:all:", install_command)
+            self.assertIn(str(requirements), install_command)
+
+    def test_uv_core_lock_install_requires_wheels_and_hashes(self):
+        self._assert_core_install_is_wheel_only("/usr/bin/uv")
+
+    def test_pip_fallback_core_lock_install_requires_wheels_and_hashes(self):
+        self._assert_core_install_is_wheel_only(None)
 
 
 class InstallRootResolutionTests(unittest.TestCase):

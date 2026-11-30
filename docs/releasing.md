@@ -1,12 +1,12 @@
 # Releasing Shadow
 
-Shadow releases use npm Trusted Publishing (GitHub Actions OIDC) and npm staged publishing. The workflow never publishes directly or changes dist-tags. Python runtime dependencies are installed from the universal, hash-verified `requirements.lock`; update that lock only after exercising the supported platforms.
+Shadow releases use npm Trusted Publishing (GitHub Actions OIDC) and npm staged publishing. The workflow never publishes directly or changes dist-tags. Python runtime dependencies are installed from the universal, hash-verified `requirements.lock` and wheel files only (`--only-binary=:all:`); supported releases must not silently execute dependency source-build hooks. Update that lock only after exercising the supported platforms.
 
 ## Release checklist
 
 1. Update `version` in `package.json` and `package-lock.json` together.
 2. When changing Python dependencies, update `requirements.txt` and `requirements.constraints.txt`, then regenerate the universal hash lock with `uv pip compile requirements.txt --constraint requirements.constraints.txt --universal --python-version 3.12 --generate-hashes --output-file requirements.lock`.
-3. Verify the lock without changing the current environment: `uv pip install --python <shadow-python> --dry-run --require-hashes -r requirements.lock`.
+3. Verify the lock without changing the current environment: `uv pip install --python <shadow-python> --dry-run --require-hashes --only-binary=:all: -r requirements.lock`.
 4. Run `python scripts/validate_third_party_notices.py` to verify every pinned Python core/audio and npm dependency version has a matching row in `THIRD_PARTY_NOTICES.md`. This is a coverage check only; it does not interpret license compatibility or replace inspection of upstream license/NOTICE files and bundled binaries.
 5. Run `npm test`, the Python unit suite, both configuration validators, the safe smoke test, and `npm pack --dry-run`.
 6. Build the actual versioned tarball with `npm pack`, inspect its file list, install that tarball into a clean temporary npm prefix, and verify every installed CLI shim, package version, `--help`, and read-only `doctor`. In Linux CI, also run `node scripts/verify-packaged-web-shadow.mjs <installed-package>/bin/shadow.js` to exercise the installed dashboard, its real loopback socket, Host/Origin protections, secret filtering and GET/HEAD-only route policy. Do not install the package under test from the registry.
