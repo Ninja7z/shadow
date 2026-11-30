@@ -34,7 +34,7 @@ Consulte [Integração com aplicativos](integracao-clientes.md) para exemplos de
 
 ## Compatibilidade de protocolo e recursos
 
-O gateway traduz formatos de requisição dos clientes para os provedores upstream quando o LiteLLM oferece suporte à rota. Os recursos variam por modelo e provedor: tool calling, streaming, imagens, raciocínio, cache de prompt, contexto e saídas estruturadas precisam ser verificados individualmente.
+O gateway traduz formatos de requisição dos clientes para os provedores upstream quando o LiteLLM oferece suporte à rota. O catálogo também oferece [Inflection Pi 3.0 e Pi 3.1 Preview](../inflection-pi-provider.md); o tool calling do Pi 3.1 está em beta e requer créditos no workspace. Os recursos variam por modelo e provedor: tool calling, streaming, imagens, raciocínio, cache de prompt, contexto e saídas estruturadas precisam ser verificados individualmente.
 
 Mantenha cadeias de fallback compatíveis com o protocolo. Não presuma que um modelo que aceita Chat Completions também oferece todos os recursos do Anthropic Messages.
 

@@ -91,7 +91,7 @@ jobs:
           "$RUNNER_TEMP/shadow-release-venv/bin/python" -m unittest discover -s tests -p provider_catalog_validation_checks.py -v
           "$RUNNER_TEMP/shadow-release-venv/bin/python" scripts/validate_provider_catalog.py
 
-      - name: Verify all 12 provider text and tool-call adapters offline
+      - name: Verify all 14 provider routes (12 LiteLLM adapter types) offline
         run: |
           "$RUNNER_TEMP/shadow-release-venv/bin/python" tests/provider_adapter_mock_matrix.py
 

@@ -28,6 +28,8 @@ TOOL_ARGUMENTS = {"city": "Lisbon"}
 BASE_PATHS = {
     "openai": "/v1",
     "anthropic": "",
+    "inflection-pi": "/v1",
+    "inflection-pi-preview": "/v1",
     "gemini": "/v1beta",
     "groq": "/openai/v1",
     "openrouter": "/api/v1",
@@ -42,6 +44,8 @@ BASE_PATHS = {
 EXPECTED_PATHS = {
     "openai": "/v1/chat/completions",
     "anthropic": "/v1/messages",
+    "inflection-pi": "/v1/chat/completions",
+    "inflection-pi-preview": "/v1/chat/completions",
     "gemini": "/v1beta/models/",
     "groq": "/openai/v1/chat/completions",
     "openrouter": "/api/v1/chat/completions",
@@ -142,7 +146,7 @@ class ProviderAdapterMockMatrixTests(unittest.TestCase):
 
     def test_all_provider_adapters_complete_against_loopback_only(self) -> None:
         catalog = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))["providers"]
-        self.assertEqual(len(catalog), 12)
+        self.assertEqual(len(catalog), 14)
         MockProviderHandler.requests.clear()
         failures: list[str] = []
 
@@ -186,6 +190,10 @@ class ProviderAdapterMockMatrixTests(unittest.TestCase):
                     self.assertEqual(request["host"], parsed_base.netloc, provider_id)
                     self.assertTrue(str(request["path"]).startswith(EXPECTED_PATHS[provider_id]), provider_id)
                     self.assertTrue(request["auth_matches_test_key"], f"{provider_id} did not forward the dummy test key")
+                    if provider_id == "inflection-pi":
+                        self.assertEqual(request["body"].get("model"), "inflection_3_pi")
+                    elif provider_id == "inflection-pi-preview":
+                        self.assertEqual(request["body"].get("model"), "Pi-3.1")
                     print(f"PASS {provider_id}: {request['path']}")
                 except Exception as exc:  # continue through the matrix to report every adapter failure
                     failures.append(f"{provider_id}: {type(exc).__name__}: {exc}")
@@ -257,6 +265,10 @@ class ProviderAdapterMockMatrixTests(unittest.TestCase):
                     self.assertEqual(request["host"], parsed_base.netloc, provider_id)
                     self.assertTrue(str(request["path"]).startswith(EXPECTED_PATHS[provider_id]), provider_id)
                     self.assertTrue(request["auth_matches_test_key"], f"{provider_id} did not forward the dummy test key")
+                    if provider_id == "inflection-pi":
+                        self.assertEqual(request["body"].get("model"), "inflection_3_pi")
+                    elif provider_id == "inflection-pi-preview":
+                        self.assertEqual(request["body"].get("model"), "Pi-3.1")
                     self.assertTrue(request["body"].get("tools"), f"{provider_id} did not serialize the tool definition")
                     serialized_tool = request["body"]["tools"][0]
                     if provider_id == "anthropic":

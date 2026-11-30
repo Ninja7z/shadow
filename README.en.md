@@ -174,8 +174,12 @@ The repository includes adapters for:
 | Mistral | Free trial and paid plans |
 | OpenAI | Paid |
 | Anthropic | Paid |
+| Inflection Pi 3.0 | Paid API credits |
+| Inflection Pi 3.1 Preview | Paid API credits; tool calling in beta |
 
 These labels describe the access model listed in the catalog. They **do not guarantee** availability, price, eligibility or quota for your account. Check each provider's dashboard and current terms. To protect against surprise charges, `shadow-auto` only includes catalog providers classified as free-only; mixed-access (free + paid) services remain manual-selection routes, even when they offer a free quota.
+
+The catalog also includes [Inflection Pi 3.0 and Pi 3.1 Preview](docs/inflection-pi-provider.md). Both use the official OpenAI-compatible endpoint and share `INFLECTION_API_KEY`; Pi 3.1 tool calling remains beta, and both stay out of automatic fallback because they require workspace credits.
 
 To add a catalog provider key, choose option `2` in onboarding or run:
 

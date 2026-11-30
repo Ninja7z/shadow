@@ -174,6 +174,10 @@ O repositório inclui adaptadores para estes provedores:
 | Mistral | Teste gratuito e planos pagos |
 | OpenAI | Pago |
 | Anthropic | Pago |
+| Inflection Pi 3.0 | API pago com créditos do workspace |
+| Inflection Pi 3.1 Preview | API paga; tool calling em beta |
+
+O catálogo oferece dois modelos da Inflection: Pi 3.0 para conversa geral e Pi 3.1 Preview para fluxos agentic com tool calling em beta. Ambos usam a mesma chave `INFLECTION_API_KEY` e o endpoint OpenAI-compatible oficial; veja [como conectar o Inflection Pi](docs/inflection-pi-provider.md).
 
 Esses rótulos descrevem o tipo de acesso declarado no catálogo, **não garantem** disponibilidade, preço, elegibilidade ou cota para sua conta. Consulte o painel e os termos atuais de cada provedor. Para proteger contra cobranças inesperadas, `shadow-auto` só inclui provedores catalogados como exclusivamente gratuitos; serviços com acesso misto (gratuito + pago) permanecem em seleção manual, mesmo que ofereçam uma cota grátis.
 
