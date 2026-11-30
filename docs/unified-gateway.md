@@ -32,6 +32,8 @@ Common aliases include shadow-local, shadow-auto and shadow-custom-<id>. The act
 
 See [Client integrations](client-integrations.md) for fresh-clone recipes covering OpenCode, Cline, Continue, Kilo Code, Aider and Claude Code.
 
+The provider catalog also includes [Inflection Pi 3.0 and Pi 3.1 Preview](inflection-pi-provider.md). Pi 3.1 tool calling is beta; both API routes require a funded Inflection workspace and stay out of automatic fallback.
+
 ## Protocol and feature compatibility
 
 The gateway translates between client request formats and configured upstream providers where LiteLLM supports the route. Model capabilities are not universal. Tool calling, streaming, image input, reasoning, prompt caching, context limits and structured output must be checked per model and provider.

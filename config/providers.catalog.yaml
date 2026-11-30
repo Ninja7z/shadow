@@ -30,3 +30,6 @@ providers:
     docs: https://developers.cloudflare.com/workers-ai/
   - {id: deepseek, label: DeepSeek, model_name: shadow-deepseek, model: deepseek/deepseek-chat, api_key_env: DEEPSEEK_API_KEY, access: paid, auto_fallback: false, docs: https://api-docs.deepseek.com/}
   - {id: mistral, label: Mistral, model_name: shadow-mistral, model: mistral/mistral-small-latest, api_key_env: MISTRAL_API_KEY, access: free-trial-and-paid, auto_fallback: false, docs: https://docs.mistral.ai/}
+
+  - {id: inflection-pi, label: Inflection Pi 3.0, model_name: shadow-inflection-pi, model: openai/inflection_3_pi, api_base: https://api.inflection.ai/v1, api_key_env: INFLECTION_API_KEY, access: paid (workspace credits required), auto_fallback: false, docs: https://developers.inflection.ai/docs/introduction}
+  - {id: inflection-pi-preview, label: Inflection Pi 3.1 Preview (tool calling beta), model_name: shadow-inflection-pi-31, model: openai/Pi-3.1, api_base: https://api.inflection.ai/v1, api_key_env: INFLECTION_API_KEY, access: paid beta (workspace credits required), auto_fallback: false, docs: https://developers.inflection.ai/docs/introduction}

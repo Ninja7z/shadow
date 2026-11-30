@@ -29,6 +29,23 @@ class ProviderCatalogValidationTests(unittest.TestCase):
     def test_all_catalog_routes_resolve_with_pinned_litellm(self):
         self.assertEqual(validate_catalog(CATALOG), [])
 
+    def test_inflection_pi_variants_use_official_openai_compatible_routes(self):
+        providers = {item["id"]: item for item in self.catalog["providers"]}
+        stable = providers["inflection-pi"]
+        preview = providers["inflection-pi-preview"]
+        self.assertEqual(stable["model"], "openai/inflection_3_pi")
+        self.assertEqual(preview["model"], "openai/Pi-3.1")
+        for provider in (stable, preview):
+            self.assertEqual(provider["api_base"], "https://api.inflection.ai/v1")
+            self.assertEqual(provider["api_key_env"], "INFLECTION_API_KEY")
+            self.assertFalse(provider["auto_fallback"])
+
+    def test_inflection_paid_preview_cannot_join_auto_fallback(self):
+        def enable_preview_fallback(items):
+            next(item for item in items if item["id"] == "inflection-pi-preview")["auto_fallback"] = True
+        errors = self.validate_mutation(enable_preview_fallback)
+        self.assertTrue(any("paid/mixed provider cannot enter automatic fallback" in error for error in errors), errors)
+
     def test_paid_provider_cannot_be_enabled_for_automatic_fallback(self):
         errors = self.validate_mutation(lambda items: items[0].update(auto_fallback=True))
         self.assertTrue(any("paid/mixed provider" in error for error in errors), errors)

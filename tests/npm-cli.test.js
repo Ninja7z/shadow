@@ -1220,6 +1220,12 @@ test('npm package includes the local web-shadow static assets', () => {
   assert.equal(fs.existsSync(path.resolve('web-shadow/styles.css')), true);
 });
 
+test('npm package includes the Inflection Pi provider setup guide', () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+  assert.ok(packageJson.files.includes('docs/inflection-pi-provider.md'));
+  assert.equal(fs.existsSync(path.resolve('docs/inflection-pi-provider.md')), true);
+});
+
 test('npm package exposes dedicated repository and feedback commands', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
   assert.equal(packageJson.bin['shadow-repository'], 'bin/repository.js');

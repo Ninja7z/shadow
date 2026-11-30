@@ -326,6 +326,26 @@ router_settings:
         self.assertEqual(config["model_list"][1]["model_name"], "shadow-auto")
         self.assertEqual(config["model_list"][1]["litellm_params"]["model"], "ollama_chat/llama3.2:3b")
 
+    def test_inflection_pi_aliases_are_opt_in_and_share_the_private_api_key(self):
+        without_key = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        without_names = [item["model_name"] for item in without_key["model_list"]]
+        self.assertNotIn("shadow-inflection-pi", without_names)
+        self.assertNotIn("shadow-inflection-pi-31", without_names)
+
+        config = shadow.build_config({
+            "LITELLM_MASTER_KEY": "local-secret",
+            "INFLECTION_API_KEY": "inflection-test-key",
+        })
+        models = {item["model_name"]: item["litellm_params"] for item in config["model_list"]}
+        self.assertEqual(models["shadow-inflection-pi"]["model"], "openai/inflection_3_pi")
+        self.assertEqual(models["shadow-inflection-pi-31"]["model"], "openai/Pi-3.1")
+        for alias in ("shadow-inflection-pi", "shadow-inflection-pi-31"):
+            self.assertEqual(models[alias]["api_base"], "https://api.inflection.ai/v1")
+            self.assertEqual(models[alias]["api_key"], "os.environ/INFLECTION_API_KEY")
+        fallback = config["router_settings"]["fallbacks"][0]["shadow-auto"]
+        self.assertNotIn("shadow-inflection-pi", fallback)
+        self.assertNotIn("shadow-inflection-pi-31", fallback)
+
     def test_only_explicitly_free_providers_join_auto_fallback(self):
         config = shadow.build_config({
             "LITELLM_MASTER_KEY": "local-secret",
