@@ -25,6 +25,9 @@ MARKER = "CLIENT_E2E_OK"
 MODEL = "shadow-local"
 DUMMY_KEY = "shadow-client-e2e-dummy-key"
 IS_WINDOWS = os.name == "nt"
+WINDOWS_PROCESS_TERMINATE = 0x0001
+WINDOWS_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+WINDOWS_SYNCHRONIZE = 0x00100000
 
 
 class MockAPIHandler(BaseHTTPRequestHandler):
@@ -343,7 +346,13 @@ def _stop_opencode_service_process(pid: int, expected_executable: Path) -> bool:
     process.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
     process.restype = wintypes.HANDLE
 
-    handle = process(0x0001 | 0x1000, False, pid)  # PROCESS_TERMINATE | QUERY_LIMITED_INFORMATION
+    handle = process(
+        WINDOWS_PROCESS_TERMINATE
+        | WINDOWS_PROCESS_QUERY_LIMITED_INFORMATION
+        | WINDOWS_SYNCHRONIZE,
+        False,
+        pid,
+    )  # WaitForSingleObject requires SYNCHRONIZE access
     if not handle:
         # The helper may already have exited between the CLI return and cleanup.
         if ctypes.get_last_error() in (87, 1168):  # ERROR_INVALID_PARAMETER / ERROR_NOT_FOUND
