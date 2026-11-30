@@ -83,18 +83,14 @@ Package updates synchronize only Shadow-managed files. The installer preserves `
 
 Ollama is optional, not a gateway requirement. If it is missing, the assistant offers the official installer for the current platform. If it is already running, the installer reads its local model catalog and lets you select an installed chat model for `shadow-local` and `shadow-auto`. Embedding/reranking models are not offered as chat models. Local chat routes use LiteLLM's `ollama_chat/` adapter and disable reasoning by default (`think: false`) so both normal replies and tool calls return a final answer. Their per-model timeout is 240 seconds so a cold Qwen load can complete before the request is cancelled.
 
-### Vulkan GPU backend on Linux
+### CUDA GPU backend on Linux
 
-If Ollama detects a compatible Vulkan GPU with `vulkaninfo` but its system service logs a GPU-discovery timeout and `ollama ps` reports `100% CPU`, select the Vulkan runner explicitly with a systemd drop-in. Only do this on a machine where Ollama's Vulkan runner has been verified:
+If Ollama's automatic GPU discovery times out, but the NVIDIA driver and bundled CUDA runner are present, force the exact installed CUDA library (for example, `cuda_v13`). Ollama documents `OLLAMA_LLM_LIBRARY` as the override for bypassing backend autodetection. Confirm the library directory exists under `/usr/local/lib/ollama/` before selecting it.
 
-```bash
-sudo install -d -m 0755 /etc/systemd/system/ollama.service.d
-printf '[Service]\nEnvironment="OLLAMA_LLM_LIBRARY=vulkan"\n' | sudo tee /etc/systemd/system/ollama.service.d/90-shadow-vulkan.conf >/dev/null
-sudo systemctl daemon-reload
-sudo systemctl restart ollama.service
-```
+For a system-managed Ollama service, add `OLLAMA_LLM_LIBRARY=cuda_v13` to its systemd service environment, reload systemd, and restart Ollama. On a user-managed service, set the same variable in that service's unit. Restrict the device with `CUDA_VISIBLE_DEVICES=0` only when the intended NVIDIA GPU is device 0.
 
-The first Qwen3.5 4B load can take about 140 seconds with a 32K context on a 6 GB GPU. Shadow gives the local route a 240-second timeout so this cold start can finish. Confirm that `ollama ps` reports GPU memory usage before treating acceleration as active.
+Q8 KV cache requires Flash Attention in the tested llama.cpp runner. Keep `OLLAMA_FLASH_ATTENTION=1` when using `OLLAMA_KV_CACHE_TYPE=q8_0`. Shadow's local chat route uses a 240-second timeout for cold model startup. Confirm `ollama ps` reports GPU usage and run a tool-call check before treating acceleration as active.
+
  Embedding routes should continue to use `ollama/`. If no chat model exists, the assistant may offer to download `llama3.2:3b`; the transfer starts only after explicit confirmation. Ollama detection uses the local HTTP API and the model's declared capabilities (with a name-based fallback for older servers), so embedding-only models are never offered as chat models. The web status and doctor count chat-capable models rather than every installed blob. A running system service is detected through HTTP even when the CLI binary is not on the current user's PATH.
 
 ## Audio and codec dependency
