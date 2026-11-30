@@ -801,26 +801,48 @@ async function configureCatalogProviders(installDir) {
   return true;
 }
 
+function getOllamaChatModelNames(entries = []) {
+  return entries.filter((entry) => {
+    const name = String(typeof entry === 'string' ? entry : entry?.name || '').trim();
+    if (!name) return false;
+    const capabilities = Array.isArray(entry?.capabilities)
+      ? entry.capabilities.map((item) => String(item).toLowerCase())
+      : [];
+    if (capabilities.length > 0) {
+      return capabilities.some((capability) => ['completion', 'chat', 'tools', 'vision', 'thinking'].includes(capability));
+    }
+    return !/(embed|embedding|rerank|whisper|tts)/iu.test(name);
+  }).map((entry) => String(typeof entry === 'string' ? entry : entry.name).trim());
+}
+
 export async function checkOllama({ executableFinder = findExecutable, fetchImpl = globalThis.fetch, timeoutMs = 6000 } = {}) {
   const executable = executableFinder('ollama');
-  if (!executable) return { installed: false, running: false, models: [] };
   try {
     const response = await fetchImpl('http://127.0.0.1:11434/api/tags', {
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
-      return { installed: true, running: false, models: [], detail: 'Ollama returned HTTP ' + response.status };
+      return {
+        installed: Boolean(executable),
+        running: false,
+        models: [],
+        chatModels: [],
+        detail: 'Ollama returned HTTP ' + response.status,
+      };
     }
     const data = await response.json();
-    const models = Array.isArray(data.models)
-      ? data.models.map((model) => String(model.name || '').trim()).filter(Boolean)
-      : [];
-    return { installed: true, running: true, models };
+    const entries = Array.isArray(data.models) ? data.models : [];
+    const models = entries.map((model) => String(model?.name || '').trim()).filter(Boolean);
+    const chatModels = getOllamaChatModelNames(entries);
+    // The local API is authoritative: a system service may be running even
+    // when its CLI binary is not on the current user's PATH.
+    return { installed: true, running: true, models, chatModels };
   } catch (error) {
     return {
-      installed: true,
+      installed: Boolean(executable),
       running: false,
       models: [],
+      chatModels: [],
       detail: error instanceof Error ? error.message : 'Ollama API did not respond',
     };
   }
@@ -1465,7 +1487,7 @@ async function interactiveInstall(packageVersion, packageRoot = PACKAGE_ROOT) {
       log.warn('Ollama is installed but did not answer. Start Ollama before using local models.');
     } else {
       log.success('Ollama detected · ' + (ollama.models.slice(0, 5).join(', ') || 'service ready'));
-      const chatModels = ollama.models.filter((name) => !/(embed|embedding|rerank|whisper|tts)/iu.test(name));
+      const chatModels = Array.isArray(ollama.chatModels) ? ollama.chatModels : getOllamaChatModelNames(ollama.models);
       if (chatModels.length > 0) {
         const selectedModel = await select({
           message: 'Which installed Ollama model should power shadow-local and shadow-auto?',
@@ -1476,7 +1498,7 @@ async function interactiveInstall(packageVersion, packageRoot = PACKAGE_ROOT) {
           return 0;
         }
         await persistOllamaModel(installed.installDir, selectedModel);
-        log.success('Local model saved · ollama/' + selectedModel + ' (kept across refresh and updates)');
+        log.success('Local model saved · ollama_chat/' + selectedModel + ' (kept across refresh and updates)');
       } else {
         log.info('Ollama is ready, but no chat model is installed (embedding/reranking models are not used for chat).');
         const pull = await confirm({
@@ -1777,7 +1799,7 @@ async function runDoctor(installDir, { json = false } = {}) {
     }
   }
   const ollama = await checkOllama();
-  if (ollama.installed && ollama.running) log.success('Ollama: ' + ollama.models.length + ' model(s)');
+  if (ollama.installed && ollama.running) log.success('Ollama: ' + (Array.isArray(ollama.chatModels) ? ollama.chatModels.length : getOllamaChatModelNames(ollama.models).length) + ' chat model(s)');
   else log.info('Ollama: ' + (ollama.installed ? 'installed, not responding (optional)' : 'optional and not installed'));
   if (checks.some((entry) => !entry.ok)) {
     log.info('Run shadow-gateway setup to repair the local installation. Existing credentials and local configuration are preserved.');

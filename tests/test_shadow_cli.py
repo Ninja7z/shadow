@@ -374,6 +374,7 @@ router_settings:
         for model in config["model_list"]:
             self.assertEqual(model["litellm_params"]["model"], "ollama_chat/llama3.2:3b")
             self.assertIs(model["litellm_params"]["think"], False)
+            self.assertEqual(model["litellm_params"]["timeout"], 240)
         self.assertEqual(config["router_settings"]["fallbacks"], [{"shadow-auto": ["shadow-local"]}])
 
     def test_selected_ollama_model_survives_rebuilding_the_gateway_config(self):
@@ -386,6 +387,7 @@ router_settings:
         self.assertEqual(rows["shadow-auto"], "ollama_chat/qwen3.5:4b")
         for model in config["model_list"]:
             self.assertIs(model["litellm_params"]["think"], False)
+            self.assertEqual(model["litellm_params"]["timeout"], 240)
 
     def test_invalid_ollama_model_setting_is_rejected_during_config_build(self):
         with self.assertRaises(ValueError):

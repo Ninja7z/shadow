@@ -82,7 +82,21 @@ A atualização do pacote sincroniza somente os arquivos gerenciados pelo Shadow
 
 ## Ollama e modelos locais
 
-Ollama é uma opção, não um requisito do gateway. Se não estiver instalado, o assistente oferece o instalador oficial adequado à plataforma. Se estiver ativo, consulta o catálogo local e permite escolher um modelo de chat já instalado para `shadow-local` e `shadow-auto`; modelos de embeddings/reranking não são oferecidos para chat. As rotas de chat usam o adaptador `ollama_chat/` do LiteLLM e desativam o raciocínio por padrão (`think: false`), garantindo resposta final e tool-calling. Rotas de embeddings devem continuar usando `ollama/`. Se não houver modelo de chat, o assistente pode oferecer o download de `llama3.2:3b`, sempre com confirmação explícita. A detecção usa a API HTTP local com timeout, portanto um Ollama lento ou parado não interrompe a instalação.
+Ollama é uma opção, não um requisito do gateway. Se não estiver instalado, o assistente oferece o instalador oficial adequado à plataforma. Se estiver ativo, consulta o catálogo local e permite escolher um modelo de chat já instalado para `shadow-local` e `shadow-auto`; modelos de embeddings/reranking não são oferecidos para chat. As rotas de chat usam o adaptador `ollama_chat/` do LiteLLM e desativam o raciocínio por padrão (`think: false`), garantindo resposta final e tool-calling. O timeout específico é de 240 segundos para permitir a primeira carga fria do Qwen sem cancelar a requisição.
+
+### Backend Vulkan na GPU no Linux
+
+Se o `vulkaninfo` encontrar uma GPU Vulkan compatível, mas o serviço do Ollama registrar timeout na descoberta da GPU e `ollama ps` mostrar `100% CPU`, selecione explicitamente o runner Vulkan com um drop-in do systemd. Faça isso somente em máquinas onde o runner Vulkan do Ollama já foi validado:
+
+```bash
+sudo install -d -m 0755 /etc/systemd/system/ollama.service.d
+printf '[Service]\nEnvironment="OLLAMA_LLM_LIBRARY=vulkan"\n' | sudo tee /etc/systemd/system/ollama.service.d/90-shadow-vulkan.conf >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl restart ollama.service
+```
+
+A primeira carga do Qwen3.5 4B pode levar cerca de 140 segundos com contexto de 32K em uma GPU de 6 GB. A rota local do Shadow usa timeout de 240 segundos para permitir essa carga fria. Confirme o uso de memória da GPU em `ollama ps` antes de considerar a aceleração ativa.
+ Rotas de embeddings devem continuar usando `ollama/`. Se não houver modelo de chat, o assistente pode oferecer o download de `llama3.2:3b`, sempre com confirmação explícita. A detecção usa a API HTTP local e as capacidades declaradas pelo modelo (com fallback pelo nome em servidores antigos), portanto modelos somente de embeddings nunca aparecem como modelos de chat. O painel e o doctor contam apenas modelos compatíveis com chat. Um serviço Ollama ativo também é detectado pela API mesmo quando o binário CLI não está no PATH do usuário atual.
 
 ## Áudio e codecs opcionais
 

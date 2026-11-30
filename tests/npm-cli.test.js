@@ -472,7 +472,16 @@ function createWebShadowFetch(calls = []) {
     assert.equal(options.redirect, 'error');
     if (url.hostname !== '127.0.0.1') throw new Error('Non-loopback request blocked in test');
     if (url.pathname === '/health/liveliness') return { ok: true, status: 200 };
-    if (url.pathname === '/api/tags') return { ok: true, status: 200, json: async () => ({ models: [{ name: 'qwen3.5:4b' }] }) };
+    if (url.pathname === '/api/tags') return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        models: [
+          { name: 'nomic-embed-text:latest', capabilities: ['embedding'] },
+          { name: 'qwen3.5:4b', capabilities: ['completion', 'vision', 'tools', 'thinking'] },
+        ],
+      }),
+    };
     throw new Error('Unexpected local request: ' + url.pathname);
   };
 }
@@ -1103,7 +1112,7 @@ test('Python provisioning ignores an activated unrelated project venv', { skip: 
   }
 });
 
-test('Ollama detection uses the local tags API and exposes installed chat model names', async () => {
+test('Ollama detection uses API capabilities to separate chat models from embeddings', async () => {
   let requestedUrl = '';
   const result = await checkOllama({
     executableFinder: () => '/usr/bin/ollama',
@@ -1111,12 +1120,39 @@ test('Ollama detection uses the local tags API and exposes installed chat model 
       requestedUrl = url;
       return {
         ok: true,
-        json: async () => ({ models: [{ name: 'nomic-embed-text:latest' }, { name: 'qwen3.5:4b' }] }),
+        json: async () => ({
+          models: [
+            { name: 'nomic-embed-text:latest', capabilities: ['embedding'] },
+            { name: 'qwen3.5:4b', capabilities: ['completion', 'vision', 'tools', 'thinking'] },
+            { name: 'llama3.2:3b' },
+          ],
+        }),
       };
     },
   });
   assert.equal(requestedUrl, 'http://127.0.0.1:11434/api/tags');
-  assert.deepEqual(result, { installed: true, running: true, models: ['nomic-embed-text:latest', 'qwen3.5:4b'] });
+  assert.deepEqual(result, {
+    installed: true,
+    running: true,
+    models: ['nomic-embed-text:latest', 'qwen3.5:4b', 'llama3.2:3b'],
+    chatModels: ['qwen3.5:4b', 'llama3.2:3b'],
+  });
+});
+
+test('Ollama API is authoritative when the CLI binary is missing from PATH', async () => {
+  const result = await checkOllama({
+    executableFinder: () => null,
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ models: [{ name: 'qwen3.5:4b', capabilities: ['completion', 'tools'] }] }),
+    }),
+  });
+  assert.deepEqual(result, {
+    installed: true,
+    running: true,
+    models: ['qwen3.5:4b'],
+    chatModels: ['qwen3.5:4b'],
+  });
 });
 
 test('Ollama timeouts are reported as optional runtime unavailability, not thrown', async () => {
@@ -1127,12 +1163,21 @@ test('Ollama timeouts are reported as optional runtime unavailability, not throw
   assert.equal(result.installed, true);
   assert.equal(result.running, false);
   assert.deepEqual(result.models, []);
+  assert.deepEqual(result.chatModels, []);
   assert.match(result.detail, /timeout/u);
 });
 
-test('missing Ollama binary is treated as optional', async () => {
-  assert.deepEqual(await checkOllama({ executableFinder: () => null }), {
-    installed: false, running: false, models: [],
+test('missing Ollama binary and unreachable local API are treated as optional', async () => {
+  const result = await checkOllama({
+    executableFinder: () => null,
+    fetchImpl: async () => { throw new Error('connection refused'); },
+  });
+  assert.deepEqual(result, {
+    installed: false,
+    running: false,
+    models: [],
+    chatModels: [],
+    detail: 'connection refused',
   });
 });
 

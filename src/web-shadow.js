@@ -103,7 +103,18 @@ async function fetchOllamaStatus(fetchImpl) {
     if (!response.ok) return { status: 'unavailable', modelCount: 0 };
     const data = await response.json();
     const models = Array.isArray(data.models) ? data.models : [];
-    return { status: 'available', modelCount: models.length };
+    const chatModels = models.filter((model) => {
+      const name = String(model?.name || '').trim();
+      if (!name) return false;
+      const capabilities = Array.isArray(model?.capabilities)
+        ? model.capabilities.map((item) => String(item).toLowerCase())
+        : [];
+      if (capabilities.length > 0) {
+        return capabilities.some((capability) => ['completion', 'chat', 'tools', 'vision', 'thinking'].includes(capability));
+      }
+      return !/(embed|embedding|rerank|whisper|tts)/iu.test(name);
+    });
+    return { status: 'available', modelCount: chatModels.length };
   } catch {
     return { status: 'unavailable', modelCount: 0 };
   }

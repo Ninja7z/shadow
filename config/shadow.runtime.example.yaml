@@ -9,6 +9,7 @@ model_list:
       api_base: http://127.0.0.1:11434
       api_key: ollama
       think: false
+      timeout: 240
 
   - model_name: shadow-auto
     litellm_params:
@@ -16,6 +17,7 @@ model_list:
       api_base: http://127.0.0.1:11434
       api_key: ollama
       think: false
+      timeout: 240
 
   # Example OpenAI-compatible custom endpoint.
   - model_name: custom-openai-example

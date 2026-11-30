@@ -6,12 +6,14 @@ model_list:
       api_base: http://127.0.0.1:11434
       api_key: ollama
       think: false
+      timeout: 240
   - model_name: shadow-auto
     litellm_params:
       model: ollama_chat/llama3.2:3b
       api_base: http://127.0.0.1:11434
       api_key: ollama
       think: false
+      timeout: 240
 litellm_settings:
   drop_params: true
   request_timeout: 120
