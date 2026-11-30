@@ -2458,14 +2458,16 @@ test('Python runtime pins the public LiteLLM proxy without the proprietary enter
   const lock = fs.readFileSync(path.join(process.cwd(), 'requirements.lock'), 'utf8');
   assert.match(requirements, /^litellm==1\.111\.0$/mu);
   assert.match(requirements, /^litellm-proxy==1\.111\.0$/mu);
+  assert.match(requirements, /^mcp<3,>=2\.3\.0$/mu);
+  assert.match(requirements, /^expression<6\.0,>=5\.6\.0$/mu);
   assert.doesNotMatch(requirements, /^soundfile[<=>]/mu);
   assert.doesNotMatch(requirements, /litellm\[proxy\]/u);
-  for (const optionalPackage of ['litellm-proxy-extras', 'psycopg', 'psycopg-binary', 'restrictedpython']) {
+  for (const optionalPackage of ['litellm-proxy-extras', 'psycopg', 'psycopg-binary', 'restrictedpython', 'azure-identity', 'azure-storage-blob', 'polars', 'pyroscope-io']) {
     assert.doesNotMatch(requirements, new RegExp('^' + optionalPackage + '[<=>]', 'mu'));
   }
   const claudeLauncher = fs.readFileSync(path.join(process.cwd(), 'scripts/claude-route.sh'), 'utf8');
   assert.doesNotMatch(claudeLauncher, /uv tool install .*litellm\[proxy\]/u);
-  for (const optionalPackage of ['litellm-enterprise', 'litellm-proxy-extras', 'psycopg', 'psycopg-binary', 'restrictedpython']) {
+  for (const optionalPackage of ['litellm-enterprise', 'litellm-proxy-extras', 'psycopg', 'psycopg-binary', 'restrictedpython', 'azure-identity', 'azure-storage-blob', 'azure-core', 'polars', 'polars-runtime-32', 'pyroscope-io']) {
     assert.doesNotMatch(lock, new RegExp('^' + optionalPackage + '==', 'mu'));
   }
   assert.match(lock, /^litellm==1\.111\.0 \\/mu);
@@ -2481,7 +2483,7 @@ test('third-party dependency notices are included in the npm package', () => {
   assert.equal(fs.existsSync(noticePath), true);
   assert.ok(packageJson.files.includes('THIRD_PARTY_NOTICES.md'));
   const notice = fs.readFileSync(noticePath, 'utf8');
-  assert.match(notice, /116 pinned distributions in requirements\.lock/u);
+  assert.match(notice, /107 pinned distributions in requirements\.lock/u);
   assert.match(notice, /5 pinned distributions in requirements-audio\.lock/u);
   assert.match(notice, /\| soundfile \| 0\.14\.0 \|/u);
   assert.match(notice, /LGPL-2\.1/u);
