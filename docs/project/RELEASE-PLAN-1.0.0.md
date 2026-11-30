@@ -2,9 +2,13 @@
 
 **Target:** 2026-12-15, 18:00 BRT (UTC-03:00)
 
-**Current published release and starting point:** `shadow-gateway@0.2.0` (the path to 1.0.0 starts here; 0.1.9 is historical)
+**Current published release:** `shadow-gateway@0.2.0`
 
-**Scope:** Shadow Gateway only.
+**Immediate next release:** `shadow-gateway@0.3.0`
+
+**Later stable milestone:** `shadow-gateway@1.0.0` (target 2026-12-15; 0.1.9 is historical)
+
+**Scope:** Shadow Gateway only. This is the longer-range plan to `1.0.0`; ship the next version `0.3.0` first, then proceed through `0.4.x`, `0.5.x` and `0.9.0`.
 
 ## Product boundary
 
@@ -12,7 +16,7 @@ Shadow Gateway remains a self-hosted, terminal-first multiprovider API gateway. 
 
 ## Execution checkpoints
 
-- **Nov 29–Dec 2 — 0.3.x:** provider/client compatibility, OpenAI first and Anthropic second, real local-model tool loops, high-value cross-platform client coverage.
+- **Nov 29–Dec 2 — `0.3.0` (next release):** provider/client compatibility, OpenAI first and Anthropic second, real local-model tool loops, high-value cross-platform client coverage.
 - **Dec 3–5 — 0.4.x:** reliability and security hardening, structured diagnostics, dependency/CVE triage, redaction and recovery regression tests.
 - **Dec 6–8 — 0.5.x:** terminal UX and packaging freeze, bilingual docs, clean install/update/rollback and npm tarball verification.
 - **Dec 9–12 — 0.9.0:** stabilize and visually review the delivered optional `web-shadow` local-only candidate. PR #29 completed cross-platform bind and shutdown acceptance tests; no remote exposure, HUB, Skills or MCP features.
@@ -28,7 +32,7 @@ Shadow Gateway remains a self-hosted, terminal-first multiprovider API gateway. 
 5. Linux, Windows and macOS CI pass on supported Node versions; clean npm tarball installation and diagnostics pass.
 6. Third-party notices match the exact shipped dependencies and artifacts. CI must verify that every version in the core Python lock, optional audio additions and npm lock has a matching versioned notice row. This inventory check does not approve license terms: review upstream license files and bundled binary notices for the exact artifacts, including LGPL source/replaceability requirements before redistributing optional audio. MIT covers Shadow-owned Gateway code only; each provider, model, SDK and service retains its own license, terms, commercial permissions, pricing and privacy rules.
 7. The reusable `release-gates.yml` must pass on the release branch and is invoked again by `publish.yml` for the exact version tag; the tag must match `package.json`. Only after every audit, test, provider, packaging, diagnostic and license-inventory gate passes may the release workflow stage the exact artifact. Public npm publication and dist-tag mutation are not automated and require the user's explicit approval at that moment; mandatory npm/2FA remains an account-owner action.
-8. Socket finding-level review is mandatory before the stable tag. The 2026-11-29 aggregate contains 8 potential-vulnerability signals and 35 AI-anomaly signals across 10 Python packages; these are not confirmed vulnerability counts, but are not cleared either. Every finding must be reconciled against the exact package/version/file/snippet export and receive an evidence-backed disposition under [SOCKET-FINDING-DISPOSITION.md](SOCKET-FINDING-DISPOSITION.md). The tag is blocked while any finding is untriaged or any critical/high vulnerability, malware or confirmed malicious behavior is unresolved. Aggregate-only false-positive declarations are not accepted.
+8. Socket finding-level review is mandatory before the stable tag. The recovered scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` contains 2,797 raw records, 125 unique package identities and 956 unique alert IDs: 47 `potentialVulnerability`, 296 `gptAnomaly` and 36 `gptSecurity`. The 47 potential-vulnerability IDs collapse to three source patterns (NumPy F2PY `eval`, NumPy vendored-Meson pickle, PyYAML unsafe constructors); the supported NumPy source-build paths are now blocked by wheel-only installation, and Shadow/LiteLLM YAML loading is SafeLoader-based and tested at the exact pin. The 332 AI/security IDs have been reviewed against exact locked source and grouped into optional integrations, examples/build helpers and a conditional LiteLLM Model Access Group fail-open; that access-group path is not active in the generated DB-less/master-key configuration, and must remain unsupported until upstream fixes its non-matching-group behavior. All 956 Socket IDs carry an organization-policy `ignore` action; this is suppression, not remediation. The old dashboard aggregate (8 potential-vulnerability / 35 AI-anomaly / 10 packages) does not match the raw export and must not be silently substituted. Keep the tag blocked until the remaining AI findings/count discrepancy have an evidence-backed disposition in [SOCKET-FINDING-DISPOSITION.md](SOCKET-FINDING-DISPOSITION.md), and until no critical/high vulnerability, malware or confirmed malicious behavior remains. Aggregate-only false-positive declarations are not accepted.
 
 ## Daily operating rules
 
