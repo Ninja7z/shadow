@@ -2,9 +2,13 @@
 
 **Target:** 2026-12-15, 18:00 BRT (UTC-03:00)
 
-**Current published release and starting point:** `shadow-gateway@0.2.0` (the path to 1.0.0 starts here; 0.1.9 is historical)
+**Current published release:** `shadow-gateway@0.2.0`
 
-**Scope:** Shadow Gateway only.
+**Immediate next release:** `shadow-gateway@0.3.0`
+
+**Later stable milestone:** `shadow-gateway@1.0.0` (target 2026-12-15; 0.1.9 is historical)
+
+**Scope:** Shadow Gateway only. This is the longer-range plan to `1.0.0`; ship the next version `0.3.0` first, then proceed through `0.4.x`, `0.5.x` and `0.9.0`.
 
 ## Product boundary
 
@@ -12,7 +16,7 @@ Shadow Gateway remains a self-hosted, terminal-first multiprovider API gateway. 
 
 ## Execution checkpoints
 
-- **Nov 29–Dec 2 — 0.3.x:** provider/client compatibility, OpenAI first and Anthropic second, real local-model tool loops, high-value cross-platform client coverage.
+- **Nov 29–Dec 2 — `0.3.0` (next release):** provider/client compatibility, OpenAI first and Anthropic second, real local-model tool loops, high-value cross-platform client coverage.
 - **Dec 3–5 — 0.4.x:** reliability and security hardening, structured diagnostics, dependency/CVE triage, redaction and recovery regression tests.
 - **Dec 6–8 — 0.5.x:** terminal UX and packaging freeze, bilingual docs, clean install/update/rollback and npm tarball verification.
 - **Dec 9–12 — 0.9.0:** stabilize and visually review the delivered optional `web-shadow` local-only candidate. PR #29 completed cross-platform bind and shutdown acceptance tests; no remote exposure, HUB, Skills or MCP features.
