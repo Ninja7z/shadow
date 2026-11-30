@@ -1,6 +1,7 @@
 """Unit coverage for the cross-platform client E2E launcher."""
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -78,6 +79,30 @@ class ClientCommandLauncherTests(unittest.TestCase):
         args, kwargs = mocked_run.call_args
         self.assertEqual(args[0], ["opencode", "--version"])
         self.assertFalse(kwargs.get("shell", False))
+
+
+    def test_opencode_service_filename_extracts_only_expected_pid_format(self):
+        self.assertEqual(
+            compat.opencode_service_pid(Path("opencode-service-3468-7c488246.exe")),
+            3468,
+        )
+        self.assertIsNone(compat.opencode_service_pid(Path("opencode-service.exe")))
+        self.assertIsNone(compat.opencode_service_pid(Path("opencode-service-not-a-pid.exe")))
+
+    def test_cleanup_targets_only_service_binaries_in_isolated_home(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / "isolated-home"
+            service_directory = home / ".cache" / "opencode"
+            service_directory.mkdir(parents=True)
+            service = service_directory / "opencode-service-3468-7c488246.exe"
+            service.write_bytes(b"test")
+            (service_directory / "unrelated.exe").write_bytes(b"test")
+
+            with patch.object(compat, "IS_WINDOWS", True):
+                with patch.object(compat, "_stop_opencode_service_process", return_value=True) as stop:
+                    compat.cleanup_opencode_service_processes(home)
+
+        stop.assert_called_once_with(3468, service)
 
 
 if __name__ == "__main__":
