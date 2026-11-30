@@ -1,23 +1,34 @@
-# Socket scan finding disposition
+**Snapshot:** raw Socket scan retrieved 2026-11-29; normalized register regenerated 2026-11-30
+**State:** all 956 stable alert keys are recorded; every row remains OPEN pending individual evidence-based disposition
+**Current scan:** `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` (repository `shadow`, branch `main`, commit `508fbca6399ec04ab063d8fec819eaf264e62906`)
+**Register:** [`socket-alert-register-2026-11-29.csv`](socket-alert-register-2026-11-29.csv), one row per stable alert key, reproducible with `scripts/socket_export_ledger.py`
+**Raw source:** JSON export and API token remain outside Git; the committed CSV is a normalized evidence index, not the raw export
+**Release relevance:** mandatory gate before the 1.0.0 stable tag; a recorded finding is not a resolved finding
 
-**Snapshot:** 2026-11-29
-**State:** Open, waiting for the package-level finding export
-**Latest availability check:** 2026-11-29; no package-level JSON/CSV export was present in the repository or conversation/library files. PR #29's automatic Socket Project Report and Pull Request Alerts checks both passed, but the generated report link was not accessible outside the authenticated Socket session. These status checks do not provide or replace the finding-level export.
-**Release relevance:** Required before the 1.0.0 stable tag
+## Historical dashboard aggregate (not the raw scan count)
 
-## What the aggregate currently says
+The 2026-11-29 dashboard screenshot recorded **8 potential-vulnerability signals, 35 AI-anomaly signals and 10 Python packages**. It did not retain the scan ID, exact report query, time window or policy filter. Do not treat those numbers as a filtered view of the later raw export.
 
-The project security handoff records an aggregate Socket scan result of:
+## Raw scan counts
 
-- 8 potential-vulnerability signals
-- 35 AI-anomaly signals
-- 10 Python packages represented
+| Measure | Export result |
+|---|---:|
+| Raw package records | 2,797 |
+| Unique package identities | 125 |
+| Unique npm / PyPI packages | 7 / 118 |
+| Alert occurrences | 8,213 |
+| Unique alert keys | 956 |
+| `potentialVulnerability` | 47 |
+| `gptAnomaly` | 296 |
+| `gptSecurity` | 36 |
+| License-category alert keys | 57 |
+| Severity | 661 low, 295 middle; no high/critical severity values in this export |
 
-These are scanner findings/signals, **not 43 confirmed vulnerabilities**. They are also not cleared or false positives. The aggregate lacks enough package/file-level evidence to make either conclusion safely.
+All 956 alert keys carry `policy_action=ignore` from `org-policy`. That is organization-policy suppression, not remediation, false-positive review or a clean scan.
 
 ## Evidence required for each finding
 
-Import the raw Socket JSON/CSV export and preserve the original finding identifier. Create one row for every distinct finding, even when multiple findings point to the same package.
+Use the committed CSV as the review queue and preserve the original stable `alert_key`. The generator rebuilds one row per distinct key from the raw scan-view JSON, aggregating package-record occurrences, manifests and file locations without treating repeated occurrences as separate findings.
 
 | Field | Required evidence |
 |---|---|
@@ -45,7 +56,7 @@ Import the raw Socket JSON/CSV export and preserve the original finding identifi
 
 ## 1.0.0 exit criteria
 
-- 100% of the 8 potential-vulnerability signals and 35 AI-anomaly signals have an individual package/version/location and a documented disposition. If the export reveals a different finding count, reconcile the discrepancy and triage every exported finding.
+- 100% of the 956 stable alert keys have an individual package/version/location and a documented disposition, including 47 potential-vulnerability, 332 AI/security, 520 other behavior/capability and 57 license-category IDs. A new scan requires a fresh key-by-key delta review.
 - No unresolved critical/high vulnerability, malware or confirmed malicious behavior remains.
 - Any expected SDK behavior or false positive has a source-level explanation tied to the exact locked version and reachable code path.
 - Every remediation has a regression test or a recorded reason why a test is not applicable.
@@ -54,7 +65,7 @@ Import the raw Socket JSON/CSV export and preserve the original finding identifi
 The dependency advisory audits and `THIRD_PARTY_NOTICES.md` validator are complementary controls. They do not replace this Socket finding-level review.
 
 
-## Dashboard corroboration and export route (2026-11-29, 22:55–22:57 BRT)
+## Historical dashboard corroboration and export attempt (2026-11-29)
 
 The authenticated Socket dashboard was revisited with the repository selector set to `shadow` and the latest PR #30 scan ID `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b`.
 
@@ -65,9 +76,9 @@ The authenticated Socket dashboard was revisited with the repository selector se
 | Reachability report | “No reachability data available”; timestamp 22:55 | No reachability conclusion can be drawn. In particular, this must not be interpreted as “unreachable” or “not vulnerable”. |
 | Dependency inventory | 125 packages (119 direct, 6 transitive) in the dashboard snapshot | Package health scores are separate dimensions. For example `pygments@2.21.0` had overall 70 but vulnerability 100; `anyio@4.16.0` had overall 90 and vulnerability 100. Overall score is not a vulnerability count. |
 
-The Alerts route and SBOM/report routes for both the previous snapshot and the latest PR #30 scan returned Socket “Server Error” pages during this session. The aggregate reports and dependency inventory remained accessible. No alert row, stable finding ID, source path, line or code snippet could be recovered from the failing views.
+This section records an earlier dashboard-only attempt. The Alerts route and SBOM/report routes returned Socket “Server Error” pages, while aggregate reports and the dependency inventory remained accessible. No alert row or stable finding ID could be recovered from those views. The raw scan-view JSON was later retrieved successfully through the Socket CLI; that later recovery and the normalized register are documented below.
 
-### Supported read-only retrieval path
+### Read-only retrieval paths documented during that attempt
 
 Socket's current documentation describes these read paths:
 
@@ -75,14 +86,14 @@ Socket's current documentation describes these read paths:
 - `socket scan report <SCAN_ID> --json --fold=none` returns security-policy alerts nested by ecosystem, package, version, file and line; requires `full-scans:list` and `security-policy:read`, and consumes 2 quota units.
 - The official `POST /v0/orgs/{org_slug}/full-scans/{full_scan_id}/format/csv` endpoint exports all alerts with package details; it consumes 1 quota unit and requires authenticated API access. The CLI `view` route is preferable first because it is read-only and can preserve the raw finding payload.
 
-At this check, `socket` CLI was not installed, `SOCKET_CLI_API_TOKEN` was absent, and no Socket CLI config file existed in the usual user locations. No API token was created, no credentials were read or printed, and no API access-control mechanism was bypassed. The dashboard's Free-plan access remained unchanged.
+At the time of that check, the `socket` CLI was not installed, `SOCKET_CLI_API_TOKEN` was absent, and no Socket CLI config file existed in the usual user locations. This was an earlier state: the token was later supplied locally and used only for the documented read-only scan-view retrieval. Its contents were not printed, committed or persisted as a default CLI configuration.
 
-**Current disposition remains Open.** The zero-count daily aggregations are useful current evidence, but they do not replace the required finding-level export. To close this gate, provide a read-only Socket API token with the documented `full-scans:list` scope (and `security-policy:read` for `scan report`), or provide the raw JSON/CSV export for scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b`. Then reconcile all findings, including AI-anomaly signals, one by one. Do not approve the 1.0.0 stable tag based on dashboard aggregates alone.
+That historical dashboard-only state is superseded by the successful CLI retrieval documented below and the committed 956-row register. The finding-level gate remains open because the rows still require individual disposition; zero-count Active views or policy-filtered reports are not remediation. Do not approve the 1.0.0 stable tag based on dashboard aggregates alone.
 
 
-A final check of Socket Settings → Integrations → API Tokens displayed **“No API tokens”** and **“No OAuth applications connected”** for the organization. This confirms there is no existing organization token available to reuse; a new restricted token must be created by an organization administrator before the CLI/API path can be used.
+During the earlier pre-retrieval settings check, Socket Settings → Integrations → API Tokens displayed **“No API tokens”** and **“No OAuth applications connected”**. A token was subsequently supplied locally for the read-only CLI request documented below; it was not persisted in the CLI configuration or committed.
 
-## Raw scan export recovered (2026-11-29, 20:50 BRT)
+## Raw scan export recovered (2026-11-29)
 
 The organization API token was supplied locally in `~/Desktop/TOKEN.api`. Its contents were not printed, copied into chat, committed, or added to persistent CLI configuration. The Socket CLI authenticated successfully and retrieved scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` using the read-only `socket scan view <SCAN_ID> --json` route. The CLI's organization selection was `cristnzx`; the choice was not persisted as the default organization.
 
@@ -146,3 +157,20 @@ The exact PyPI source distributions for LiteLLM `1.111.0` and `1.111.1` were com
 Shadow now enforces the current product boundary at runtime. `shadow validate` and `shadow start` reject a configured `DATABASE_URL`/`database_url` or any non-empty `model_info.access_groups`, with a static explanation that does not print the configured URL or credentials. Regression tests verify the default single-user configuration remains accepted, each unsafe setting is rejected, validation catches a database URL from the private `.env`, and startup refuses access groups before launching LiteLLM.
 
 This is a compensating product guard, not a fix to LiteLLM and not a claim that the full Socket scan is closed. Database-backed virtual keys, team scopes and shared multi-user deployment remain unsupported until an upstream fail-closed fix is verified against an exact release and Shadow adds dedicated positive/negative authorization E2E tests. The remaining Socket AI/security finding reconciliation and the dashboard/export count discrepancy remain open for the 1.0.0 gate.
+
+
+## Reconciliation ledger and count semantics (2026-11-30)
+
+The cached raw `scan view` response for scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` contains 2,797 package records, 125 unique package identities, 8,213 alert occurrences and 956 unique alert keys. The key breakdown is 47 `potentialVulnerability`, 296 `gptAnomaly`, 36 `gptSecurity`, and 577 IDs across the remaining Socket alert types.
+
+The register is regenerated with:
+
+```bash
+python3 scripts/socket_export_ledger.py /path/to/socket-scan-view.json docs/project/socket-alert-register-2026-11-29.csv --summary /tmp/socket-alert-summary.json
+```
+
+The CSV has 956 rows and preserves the stable alert key, ecosystem, scoped package name, exact version, alert type/category/severity, policy action/source, occurrence count, unique package-record ID count, all manifest files, all file locations, representative props and every distinct props variant. The representative `props_json` selects the most informative non-empty variant; `props_variants_json` retains all variants in source order. This matters for one duplicated `requests==2.34.2` environment-variable finding whose two package records carry different props objects. The raw JSON and API token remain outside Git; the normalized 956-row CSV is committed as an auditable review queue.
+
+All 956 keys have `policy_action=ignore` from `org-policy`; every `review_status` remains `OPEN`. The old dashboard figures (8 potential-vulnerability / 35 AI-anomaly / 10 packages) are a historical screenshot without scan ID/query metadata and cannot be numerically compared to the raw export. The CLI's `scan report` defaults to `warn` and `error`, whereas `scan view` includes ignored actions; folding and time windows also change report counts. The relationship between 8/35 and 47/332 is **not established**.
+
+The full Socket gate remains open: review the 577 non-AI/non-potential IDs by type and package, finish evidence-level dispositions for all 332 AI IDs and 47 potential-vulnerability IDs, and obtain a same-scan dashboard/report comparison with matching time window, policy level and grouping before declaring the discrepancy closed.
