@@ -90,13 +90,13 @@ O LiteLLM 1.111.0 carrega `soundfile` de forma tardia, somente quando o processa
 
 ```bash
 # Linux / macOS
-~/.shadow/bin/uv pip install --python ~/.shadow/.venv/bin/python --require-hashes -r ~/.shadow/requirements-audio.lock
+~/.shadow/bin/uv pip install --python ~/.shadow/.venv/bin/python --require-hashes --only-binary=:all: -r ~/.shadow/requirements-audio.lock
 
 # Windows PowerShell
-& "$HOME\.shadow\bin\uv.exe" pip install --python "$HOME\.shadow\.venv\Scripts\python.exe" --require-hashes -r "$HOME\.shadow\requirements-audio.lock"
+& "$HOME\.shadow\bin\uv.exe" pip install --python "$HOME\.shadow\.venv\Scripts\python.exe" --require-hashes --only-binary=:all: -r "$HOME\.shadow\requirements-audio.lock"
 ```
 
-O conjunto opcional acrescenta `numpy` e `soundfile` (além de dependências compartilhadas já fixadas no núcleo). Se você configurou outro `SHADOW_HOME`, substitua `~/.shadow` nos comandos pelo caminho escolhido. O wheel Linux do `soundfile` inclui componentes LGPL/BSD; consulte `THIRD_PARTY_NOTICES.md` e cumpra as condições das licenças antes de redistribuir um runtime com áudio. Se o ambiente gerenciado for reconstruído, aplique novamente esse lock opcional caso ainda precise do suporte de áudio.
+O conjunto opcional acrescenta `numpy` e `soundfile` (além de dependências compartilhadas já fixadas no núcleo). A restrição a wheels é intencional: ela impede que os hooks de compilação do código-fonte do NumPy sejam executados durante a instalação de áudio suportada. Se não houver wheel compatível com sua plataforma, pare em vez de compilar o pacote a partir do código-fonte. Se você configurou outro `SHADOW_HOME`, substitua `~/.shadow` nos comandos pelo caminho escolhido. O wheel Linux do `soundfile` inclui componentes LGPL/BSD; consulte `THIRD_PARTY_NOTICES.md` e cumpra as condições das licenças antes de redistribuir um runtime com áudio. Se o ambiente gerenciado for reconstruído, aplique novamente esse lock opcional caso ainda precise do suporte de áudio.
 
 ## Diagnóstico
 

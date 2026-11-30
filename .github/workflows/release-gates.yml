@@ -66,7 +66,7 @@ jobs:
       - name: Create exact hash-locked Python runtime
         run: |
           uv venv "$RUNNER_TEMP/shadow-release-venv"
-          uv pip sync --python "$RUNNER_TEMP/shadow-release-venv/bin/python" --require-hashes requirements.lock
+          uv pip sync --python "$RUNNER_TEMP/shadow-release-venv/bin/python" --require-hashes --only-binary=:all: requirements.lock
           "$RUNNER_TEMP/shadow-release-venv/bin/python" -c "import importlib.metadata, litellm, yaml; print('Locked runtime imports OK:', importlib.metadata.version('litellm'))"
 
       - name: Verify third-party notice inventory

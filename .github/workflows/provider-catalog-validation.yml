@@ -34,7 +34,7 @@ jobs:
       - name: Create isolated exact-runtime environment
         run: |
           uv venv "$RUNNER_TEMP/shadow-provider-venv"
-          uv pip sync --python "$RUNNER_TEMP/shadow-provider-venv/bin/python" --require-hashes requirements.lock
+          uv pip sync --python "$RUNNER_TEMP/shadow-provider-venv/bin/python" --require-hashes --only-binary=:all: requirements.lock
 
       - name: Test provider catalog validation rules
         run: "$RUNNER_TEMP/shadow-provider-venv/bin/python -m unittest discover -s tests -p provider_catalog_validation_checks.py -v"
