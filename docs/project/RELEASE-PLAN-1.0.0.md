@@ -16,7 +16,7 @@ Shadow Gateway remains a self-hosted, terminal-first multiprovider API gateway. 
 
 ## Execution checkpoints
 
-- **Nov 29–Dec 2 — `0.3.0` (next release):** provider/client compatibility, OpenAI first and Anthropic second, real local-model tool loops, high-value cross-platform client coverage.
+- **Nov 29–Dec 2 — `0.3.0` (next release):** provider/client compatibility, OpenAI first and Anthropic second, real local-model tool loops, high-value cross-platform client coverage. PR #34's deterministic headless E2E for OpenCode, Claude Code, Cline, Continue and Aider now passes on Ubuntu 24.04, Windows Server 2022 and macOS (Actions run `46337268895`): 5/5 clients and 7 authenticated loopback requests per OS, with 8 launcher tests passing on each. Keep this mock-contract evidence distinct from live local-model and provider evidence.
 - **Dec 3–5 — 0.4.x:** reliability and security hardening, structured diagnostics, dependency/CVE triage, redaction and recovery regression tests.
 - **Dec 6–8 — 0.5.x:** terminal UX and packaging freeze, bilingual docs, clean install/update/rollback and npm tarball verification.
 - **Dec 9–12 — 0.9.0:** stabilize and visually review the delivered optional `web-shadow` local-only candidate. PR #29 completed cross-platform bind and shutdown acceptance tests; no remote exposure, HUB, Skills or MCP features.

@@ -1,0 +1,58 @@
+name: Client application compatibility E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-app-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client-app-e2e:
+    name: ${{ matrix.os }} · five CLI clients
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-latest]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Node client CLIs
+        run: >-
+          npm install --global --no-audit --no-fund
+          @opencode/cli@2.3.2
+          @anthropic-ai/claude-code@2.1.330
+          @continuedev/cli@1.5.47
+          cline@3.0.76
+
+      - name: Install pinned Aider CLI
+        run: python -m pip install --disable-pip-version-check --no-input "aider-chat==0.86.2"
+
+      - name: Compile compatibility tests
+        run: python -m py_compile tests/client_compat_e2e.py tests/test_client_compat_e2e.py
+
+      - name: Test client command launchers
+        run: python -m unittest discover -s tests -p "test_client_compat_e2e.py" -v
+
+      - name: Exercise all five clients against a local protocol mock
+        run: python tests/client_compat_e2e.py
