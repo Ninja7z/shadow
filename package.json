@@ -1,6 +1,6 @@
 {
   "name": "shadow-gateway",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shadow self-hosted AI gateway installer and interactive terminal setup",
   "license": "MIT",
   "type": "module",
@@ -53,7 +53,9 @@
     "README.md",
     "README.en.md",
     "docs/releasing.md",
-    "docs/pt-BR/publicacao.md"
+    "docs/pt-BR/publicacao.md",
+    "docs/releases-*.md",
+    "docs/pt-BR/releases-*.md"
   ],
   "scripts": {
     "test": "node --test tests/npm-cli.test.js",

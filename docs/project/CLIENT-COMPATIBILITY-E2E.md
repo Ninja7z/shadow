@@ -8,11 +8,11 @@
 | Claude Code | 2.1.330 | Anthropic Messages response through the gateway-compatible base URL |
 | Cline CLI | 3.0.76 | OpenAI streaming plus the required `submit_and_exit` tool-completion handshake |
 | Continue CLI | 1.5.47 | OpenAI-compatible streaming, custom model configuration |
-| Aider | 0.86.2 | OpenAI-compatible streaming, non-interactive one-shot response |
+| Aider | 0.86.2 | OpenAI-compatible streaming, non-interactive one-shot response, installed in an isolated runner venv |
 
 The mock checks the exact `shadow-local` model id and a dummy bearer/API-key header. It never reads the maintainer's client credentials, changes personal client configuration, calls a remote provider, incurs provider usage, or writes into the repository. Every client's configuration and home directory is isolated under a temporary directory. The only accepted success marker is `CLIENT_E2E_OK`.
 
-This is deterministic client/protocol contract coverage, not a claim of live-provider or model-quality parity. Real local-Qwen tool-loop evidence is recorded separately in `ROADMAP.md`. PR #34's five-client harness passed on Ubuntu 24.04, Windows Server 2022 and macOS in Actions run `46337268895`; details are recorded below.
+This is deterministic client/protocol contract coverage, not a claim of live-provider or model-quality parity. Real local-Qwen tool-loop evidence is recorded separately in `ROADMAP.md`. The latest five-client harness run on Ubuntu 24.04, Windows Server 2022 and macOS passed in Actions run `46342234807`; details are recorded below.
 
 Local run (after installing the exact client versions from the workflow):
 
@@ -27,9 +27,9 @@ python -m unittest discover -s tests -p 'test_client_compat_e2e.py' -v
 ```
 
 
-## Latest cross-platform result — 2026-11-29
+## Latest cross-platform result — 2026-11-30
 
-Workflow run: [46337268895](https://github.com/Ninja7z/shadow/actions/runs/46337268895), PR #34, commit `8b58d81`.
+Workflow run: [46342234807](https://github.com/Ninja7z/shadow/actions/runs/46342234807), PR #35, commit `da323b0` (Pi integration revalidation on the current main baseline).
 
 | Runner | Client coverage | Authenticated mock requests | Result |
 | --- | ---: | ---: | --- |

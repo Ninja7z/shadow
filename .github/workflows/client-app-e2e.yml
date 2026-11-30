@@ -45,11 +45,11 @@ jobs:
           @continuedev/cli@1.5.47
           cline@3.0.76
 
-      - name: Install pinned Aider CLI
-        run: python -m pip install --disable-pip-version-check --no-input "aider-chat==0.86.2"
+      - name: Install pinned Aider CLI in an isolated venv
+        run: python tests/install_aider_cli.py
 
       - name: Compile compatibility tests
-        run: python -m py_compile tests/client_compat_e2e.py tests/test_client_compat_e2e.py
+        run: python -m py_compile tests/client_compat_e2e.py tests/test_client_compat_e2e.py tests/install_aider_cli.py
 
       - name: Test client command launchers
         run: python -m unittest discover -s tests -p "test_client_compat_e2e.py" -v
