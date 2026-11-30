@@ -104,4 +104,4 @@ The starter does not install Ollama or download models automatically. This avoid
 - The generated master key is administrative. Keep it private and use it only for your local gateway.
 - The default bind address is loopback. Do not expose the gateway on 0.0.0.0 or the internet without TLS, authentication, rate limits and a proper key-management/database setup.
 - Never commit personal API keys, OAuth sessions, provider account IDs where sensitive, request logs or local backups.
-- If you deploy Shadow for multiple users, configure PostgreSQL-backed LiteLLM virtual keys and issue scoped keys instead of sharing the master key.
+- **Multi-user mode is not currently supported.** Do not set `DATABASE_URL`/`database_url`, add non-empty `model_info.access_groups`, or enable database-backed LiteLLM virtual keys/team scopes. The pinned LiteLLM access-group filter is not fail-closed when no configured group matches. `shadow validate` and `shadow start` reject these settings until an upstream fix is verified and Shadow has dedicated authorization tests. Keep this release on one local user with the loopback-bound master key.

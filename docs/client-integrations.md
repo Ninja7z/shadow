@@ -313,7 +313,7 @@ python scripts/shadow.py validate
 
 - LITELLM_MASTER_KEY is administrative. Use it only for a single-user local installation.
 - Do not expose 127.0.0.1:4000 directly to a network or the internet.
-- For multiple users or devices, configure PostgreSQL and LiteLLM virtual keys with scoped permissions, limits, and budgets before sharing the service.
+- Multi-user or shared-device mode is currently unsupported. Do not enable `DATABASE_URL`, non-empty `model_info.access_groups`, or database-backed virtual keys/team scopes. The pinned LiteLLM access-group filter is not fail-closed when no group matches; Shadow rejects these settings until an upstream fix and dedicated tests are available.
 - Keep provider credentials only in Shadow's private environment.
 - Shadow does not turn a free tier into unlimited usage or remove provider quotas and charges.
 

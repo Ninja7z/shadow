@@ -23,7 +23,7 @@ Use o alias exato retornado por GET /v1/models. A raiz do gateway é intencional
 
 O Claude Code recebe somente a LITELLM_MASTER_KEY local. As chaves dos provedores upstream permanecem no .env privado do Shadow e nunca devem ser copiadas para as configurações do Claude Code.
 
-A chave mestra é administrativa. Mantenha essa configuração em uma máquina individual com o gateway vinculado a 127.0.0.1. Para instalações compartilhadas ou remotas, configure chaves virtuais LiteLLM com escopo e proteções de rede antes de conectar clientes.
+A chave mestra é administrativa. Mantenha essa configuração em uma máquina individual com o gateway vinculado a 127.0.0.1. Instalações compartilhadas ou remotas ainda não são suportadas: chaves virtuais com banco de dados, escopos de equipe e `model_info.access_groups` não vazio permanecem bloqueados porque o filtro de grupos da versão fixada do LiteLLM não falha fechado quando não há correspondência. Não exponha esta configuração local com chave mestra a outros usuários ou dispositivos.
 
 ## Recursos e limitações
 
