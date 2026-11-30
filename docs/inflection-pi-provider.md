@@ -31,7 +31,7 @@ Os dois aliases reutilizam `INFLECTION_API_KEY`. Depois de configurar uma varian
 - Os testes do catálogo do Shadow verificam resolução pelo LiteLLM, rota HTTP, encaminhamento de autenticação, modelo solicitado e serialização de tool calls usando apenas um mock loopback. Eles **não** validam a sua chave, quota, preço, disponibilidade real ou qualidade do modelo.
 - Inflection exige workspace com faturamento/créditos. Por isso, os aliases não entram em `shadow-auto` nem em fallback: escolha-os explicitamente para evitar cobranças inesperadas.
 - **Dados:** a documentação de uso da API traz um alerta contra o envio de informações pessoais e dados regulados. Os Termos de Serviço também vedam o envio de `Special Data`, categoria que inclui exemplos como dados sujeitos a HIPAA, PCI DSS e Gramm-Leach-Bliley. Para evitar exposição, não encaminhe dados pessoais, sensíveis ou regulados pelo Pi API; confira a redação vigente dos termos antes de usar.
-- **Distribuição:** os Termos de Serviço proíbem revender, transferir, sublicenciar ou oferecer acesso à API a terceiros em modelo de service bureau. Use esta integração com sua própria conta/workspace e seus próprios clientes; não transforme a chave ou o endpoint da Inflection em serviço compartilhado para terceiros.
+- **Distribuição:** os Termos de Serviço proíbem revender, transferir, sublicenciar ou oferecer acesso à API a terceiros em modelo de service bureau. Use esta rota apenas em sua instalação local, com a chave do seu próprio workspace e para uso próprio. Não hospede um proxy multiusuário nem revenda, transfira ou sublicencie o acesso à API.
 
 ## Documentação oficial
 
