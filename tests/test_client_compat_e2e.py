@@ -1,0 +1,84 @@
+"""Unit coverage for the cross-platform client E2E launcher."""
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import client_compat_e2e as compat
+
+
+class ClientCommandLauncherTests(unittest.TestCase):
+    def test_isolated_environment_disables_optional_telemetry_and_auto_updates(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            env = compat.isolated_environment(Path(directory) / "client-home")
+        self.assertEqual(env["OTEL_SDK_DISABLED"], "1")
+        self.assertEqual(env["DISABLE_TELEMETRY"], "1")
+        self.assertEqual(env["DO_NOT_TRACK"], "1")
+        self.assertEqual(env["OPENCODE_DISABLE_AUTOUPDATE"], "1")
+        self.assertEqual(env["AIDER_ANALYTICS_DISABLE"], "1")
+
+    @patch("client_compat_e2e.subprocess.run")
+    def test_run_client_sets_pwd_to_the_isolated_workspace(self, mocked_run):
+        mocked_run.return_value = compat.subprocess.CompletedProcess(
+            ["mock-client"], 0, stdout=compat.MARKER, stderr=""
+        )
+        workspace = Path("/tmp/shadow-client-work")
+        compat.run_client(
+            "Mock client",
+            ["mock-client", "--message", compat.MARKER],
+            cwd=workspace,
+            env={"HOME": "/tmp/shadow-client-home"},
+        )
+        kwargs = mocked_run.call_args.kwargs
+        self.assertEqual(kwargs["cwd"], str(workspace))
+        self.assertEqual(kwargs["env"]["PWD"], str(workspace))
+
+    @patch("client_compat_e2e.subprocess.run")
+    @patch("client_compat_e2e.os.name", "nt")
+    def test_windows_npm_command_shim_uses_command_processor(self, mocked_run):
+        compat.run_subprocess(
+            [r"C:\\Users\\runner\\AppData\\Roaming\\npm\\cline.cmd", "--version"],
+            cwd=r"C:\\work",
+            env={},
+            capture_output=True,
+            text=True,
+        )
+        args, kwargs = mocked_run.call_args
+        self.assertIsInstance(args[0], str)
+        self.assertTrue(kwargs["shell"])
+
+    @patch("client_compat_e2e.subprocess.run")
+    @patch("client_compat_e2e.os.name", "nt")
+    def test_windows_native_executable_does_not_use_shell(self, mocked_run):
+        compat.run_subprocess(
+            [r"C:\\Program Files\\Aider\\aider.exe", "--version"],
+            cwd=r"C:\\work",
+            env={},
+            capture_output=True,
+            text=True,
+        )
+        args, kwargs = mocked_run.call_args
+        self.assertEqual(args[0][0], r"C:\\Program Files\\Aider\\aider.exe")
+        self.assertFalse(kwargs.get("shell", False))
+
+    @patch("client_compat_e2e.subprocess.run")
+    @patch("client_compat_e2e.os.name", "posix")
+    def test_posix_cli_is_executed_without_a_shell(self, mocked_run):
+        compat.run_subprocess(
+            ["opencode", "--version"],
+            cwd="/tmp/work",
+            env={},
+            capture_output=True,
+            text=True,
+        )
+        args, kwargs = mocked_run.call_args
+        self.assertEqual(args[0], ["opencode", "--version"])
+        self.assertFalse(kwargs.get("shell", False))
+
+
+if __name__ == "__main__":
+    unittest.main()
