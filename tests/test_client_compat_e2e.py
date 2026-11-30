@@ -7,9 +7,20 @@ from pathlib import Path
 from unittest.mock import patch
 
 import client_compat_e2e as compat
+import install_aider_cli as aider_installer
 
 
 class ClientCommandLauncherTests(unittest.TestCase):
+    def test_aider_venv_uses_windows_scripts_paths(self):
+        python, scripts = aider_installer.venv_executables(Path(r"C:\runner\aider"), windows=True)
+        self.assertEqual(str(python), r"C:\runner\aider\Scripts\python.exe")
+        self.assertEqual(str(scripts), r"C:\runner\aider\Scripts")
+
+    def test_aider_venv_uses_posix_bin_paths(self):
+        python, scripts = aider_installer.venv_executables(Path("/runner/aider"), windows=False)
+        self.assertEqual(str(python), "/runner/aider/bin/python")
+        self.assertEqual(str(scripts), "/runner/aider/bin")
+
     def test_isolated_environment_disables_optional_telemetry_and_auto_updates(self):
         import tempfile
         from pathlib import Path
