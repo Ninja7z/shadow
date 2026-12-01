@@ -1,0 +1,158 @@
+"""Keep Socket behavior/capability alerts mapped to exact shipped lock scope."""
+import csv
+import json
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REGISTER = ROOT / "docs/project/socket-alert-register-2026-11-30.csv"
+
+
+def canonical(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def read_lock(path):
+    result = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)==([^\\\s;]+)", line)
+        if match:
+            result[canonical(match.group(1))] = match.group(2)
+    return result
+
+
+class SocketOtherAlertScopeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with REGISTER.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        cls.rows = [row for row in rows if row["alert_type"] not in ("potentialVulnerability", "gptAnomaly", "gptSecurity") and "license" not in row["alert_type"].lower() and "license" not in row["category"].lower()]
+        cls.core = read_lock(ROOT / "requirements.lock")
+        cls.audio = read_lock(ROOT / "requirements-audio.lock")
+        package_lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
+        cls.npm = {path.rsplit("node_modules/", 1)[-1].lower(): metadata.get("version") for path, metadata in package_lock["packages"].items() if "node_modules/" in path and isinstance(metadata, dict)}
+
+    def test_all_485_other_alerts_map_to_exact_locked_dependency_scope(self):
+        counts = {"python-core": 0, "python-audio-only": 0, "npm": 0}
+        for row in self.rows:
+            name = canonical(row["package"])
+            version = row["version"]
+            if self.core.get(name) == version:
+                counts["python-core"] += 1
+            elif self.audio.get(name) == version:
+                counts["python-audio-only"] += 1
+            elif self.npm.get(row["package"].lower()) == version:
+                counts["npm"] += 1
+            else:
+                self.fail(f"Unmapped Socket alert {row['alert_key']}: {row['package']}=={version}")
+        self.assertEqual(len(self.rows), 485)
+        self.assertEqual(counts, {"python-core": 467, "python-audio-only": 13, "npm": 5})
+
+    def test_high_signal_categories_record_source_path_coverage_without_closing_findings(self):
+        expected = {
+            "shellAccess": (51, 4),
+            "usesEval": (48, 18),
+            "envVars": (24, 11),
+            "filesystemAccess": (87, 17),
+            "networkAccess": (54, 17),
+            "installScripts": (7, 7),
+            "hasNativeCode": (32, 26),
+        }
+        for alert_type, (total, with_path) in expected.items():
+            rows = [row for row in self.rows if row["alert_type"] == alert_type]
+            self.assertEqual(len(rows), total, alert_type)
+            self.assertEqual(sum(bool(row["file_locations"].strip()) for row in rows), with_path, alert_type)
+            self.assertTrue(all(row["review_status"] == "OPEN" for row in rows), alert_type)
+
+    def test_eval_and_filesystem_source_hits_are_pinned_without_clearing_alerts(self):
+        expected = {
+            "usesEval": {
+                "botocore", "fastapi", "frozenlist", "gunicorn", "h11", "httpx",
+                "huggingface-hub", "markdown-it-py", "packaging", "propcache",
+                "pydantic", "regex", "rich", "six", "tiktoken", "tqdm",
+                "websockets", "yarl",
+            },
+            "filesystemAccess": {
+                "@clack/prompts", "aiosignal", "attrs", "fastapi", "importlib-metadata",
+                "jmespath", "jsonschema-specifications", "mcp-types", "oauthlib",
+                "pyyaml", "referencing", "rpds-py", "six", "typing-extensions",
+                "tzdata", "uvloop", "zipp",
+            },
+        }
+        for alert_type, packages in expected.items():
+            rows = [row for row in self.rows if row["alert_type"] == alert_type and row["file_locations"].strip()]
+            self.assertEqual({row["package"] for row in rows}, packages, alert_type)
+            self.assertTrue(all(row["review_status"] == "OPEN" for row in rows), alert_type)
+
+    def test_network_and_environment_source_hits_are_pinned_and_open(self):
+        expected = {
+            "networkAccess": {
+                "backports-zstd", "boto3", "cryptography", "fastapi", "filelock",
+                "granian", "idna", "markdown-it-py", "mcp", "multidict",
+                "opentelemetry-api", "orjson", "prompt-toolkit", "pydantic",
+                "tiktoken", "tzlocal", "wcwidth",
+            },
+            "envVars": {
+                "@clack/core", "@clack/prompts", "aiohttp", "dnspython", "fastapi",
+                "filelock", "granian", "requests", "rpds-py", "tzlocal", "urllib3",
+            },
+        }
+        for alert_type, packages in expected.items():
+            rows = [row for row in self.rows if row["alert_type"] == alert_type and row["file_locations"].strip()]
+            self.assertEqual({row["package"] for row in rows}, packages, alert_type)
+            self.assertTrue(all(row["review_status"] == "OPEN" for row in rows), alert_type)
+        url_rows = [row for row in self.rows if row["alert_type"] == "urlStrings"]
+        self.assertEqual(len(url_rows), 177)
+        self.assertTrue(all(row["review_status"] == "OPEN" for row in url_rows))
+
+    def test_shell_access_locations_are_explicitly_preserved_for_review(self):
+        rows = [row for row in self.rows if row["alert_type"] == "shellAccess"]
+        expected = {
+            "orjson": "orjson-3.13.0/include/yyjson/yyjson.h",
+            "pycparser": "pycparser/__init__.py:382-417",
+            "python-dateutil": "dateutil/zoneinfo/rebuild.py:67-114",
+            "soundfile": "soundfile-0.14.0/doc/conf.py:473-508",
+        }
+        self.assertEqual(len(rows), 51)
+        self.assertEqual(len([row for row in rows if row["file_locations"].strip()]), 4)
+        for row in rows:
+            if row["file_locations"].strip():
+                self.assertIn(row["package"], expected)
+                self.assertIn(expected[row["package"]], row["file_locations"])
+                self.assertEqual(row["review_status"], "OPEN")
+
+    def test_install_script_alerts_are_rust_build_hooks_and_stay_open(self):
+        rows = [row for row in self.rows if row["alert_type"] == "installScripts"]
+        disposition_path = ROOT / "docs/project/socket-install-script-dispositions-2026-12-01.csv"
+        with disposition_path.open(encoding="utf-8", newline="") as handle:
+            dispositions = list(csv.DictReader(handle))
+        self.assertEqual({row["alert_key"] for row in dispositions}, {row["alert_key"] for row in rows})
+        self.assertTrue(all(row["review_status"] == "OPEN" for row in dispositions))
+        self.assertTrue(all(row["disposition"] == "mitigated_for_supported_wheel_only_install; source_build_hooks_remain" for row in dispositions))
+        installer = (ROOT / "scripts/shadow.py").read_text(encoding="utf-8")
+        self.assertIn('"--require-hashes"', installer)
+        self.assertIn('"--only-binary=:all:"', installer)
+        expected = {
+            "cryptography": "cryptography-50.0.2/src/rust/build.rs",
+            "granian": "granian-2.8.9/build.rs",
+            "jiter": "jiter-0.19.0/crates/jiter/build.rs",
+            "litellm": "litellm-1.111.0/litellm/rust/crates/python-bridge/build.rs",
+            "orjson": "orjson-3.13.0/build.rs",
+            "pydantic-core": "pydantic_core-2.50.5/build.rs",
+            "rpds-py": "rpds_py-2026.9.1/build.rs",
+        }
+        self.assertEqual(len(rows), 7)
+        for row in rows:
+            self.assertIn(row["package"], expected)
+            self.assertIn(expected[row["package"]], row["file_locations"])
+            self.assertEqual(row["review_status"], "OPEN")
+
+    def test_scope_classification_does_not_mark_alerts_resolved(self):
+        for row in self.rows:
+            self.assertEqual(row["review_status"], "OPEN")
+            self.assertEqual(row["policy_action"], "ignore")
+
+
+if __name__ == "__main__":
+    unittest.main()

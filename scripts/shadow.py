@@ -701,6 +701,130 @@ def unsupported_authorization_config(config, environment):
     return None
 
 
+def unsupported_external_integrations(config, environment):
+    """Reject LiteLLM extension points that execute plugins or export request data.
+
+    Shadow's supported Gateway is a local, single-user OpenAI/Anthropic-compatible
+    proxy. Its generated config has no third-party callbacks, alerting sinks or
+    provider-specific upload handlers. Those extension points can import arbitrary
+    Python modules or transmit prompts/responses to external services.
+    """
+    if not isinstance(config, dict):
+        return "Configuração inválida: o arquivo LiteLLM deve conter um mapa YAML no nível principal."
+
+    litellm_settings = config.get("litellm_settings", {})
+    if not isinstance(litellm_settings, dict):
+        return "O Shadow exige litellm_settings como um mapa YAML."
+
+    blocked_settings = (
+        "callbacks",
+        "success_callback",
+        "failure_callback",
+        "audit_log_callbacks",
+        "post_call_rules",
+        "guardrails",
+        "custom_provider_map",
+    )
+    for key in blocked_settings:
+        value = litellm_settings.get(key)
+        if value not in (None, "", [], {}):
+            return (
+                "O Shadow não habilita callbacks, guardrails ou plugins externos do LiteLLM. "
+                "Esses pontos podem executar módulos de terceiros ou transmitir prompts e respostas. "
+                "Remova a configuração de integração externa e mantenha o logger local padrão."
+            )
+
+    general_settings = config.get("general_settings", {})
+    if not isinstance(general_settings, dict):
+        return "O Shadow exige general_settings como um mapa YAML."
+    if general_settings.get("alerting") not in (None, "", [], {}):
+        return (
+            "O Shadow não habilita destinos externos de alerting do LiteLLM. "
+            "Remova general_settings.alerting para manter os dados de requisição no Gateway local."
+        )
+
+    if config.get("custom_provider_map") not in (None, "", [], {}):
+        return "O Shadow não permite custom_provider_map ou carregadores de provedores Python arbitrários."
+
+    configured_environment = config.get("environment_variables", {})
+    if not isinstance(configured_environment, dict):
+        return "O Shadow exige environment_variables como um mapa YAML quando essa seção é usada."
+    if "BOTOCORE_EXPERIMENTAL__PLUGINS" in configured_environment:
+        return (
+            "O Shadow bloqueia BOTOCORE_EXPERIMENTAL__PLUGINS também dentro do YAML. "
+            "Essa variável pode carregar plugins Python externos no Botocore."
+        )
+    xet_override = configured_environment.get("HF_HUB_DISABLE_XET")
+    if xet_override is not None and str(xet_override).strip().lower() not in ("1", "true", "yes", "on"):
+        return (
+            "O Shadow mantém HF_HUB_DISABLE_XET ativo e não aceita reativar o transporte Xet "
+            "por environment_variables no YAML."
+        )
+    if "LITELLM_UI_PATH" in configured_environment:
+        return "O Shadow controla LITELLM_UI_PATH para manter os arquivos do painel LiteLLM desabilitados."
+
+    model_list = config.get("model_list", [])
+    if not isinstance(model_list, list):
+        return "O Shadow exige model_list como uma lista YAML."
+    for deployment in model_list:
+        if not isinstance(deployment, dict):
+            return "Cada deployment de model_list deve ser um mapa YAML."
+        params = deployment.get("litellm_params", {})
+        if not isinstance(params, dict):
+            return "O Shadow exige litellm_params como um mapa em cada deployment."
+        provider = str(params.get("custom_llm_provider", "")).lower()
+        model = str(params.get("model", "")).lower()
+        if provider == "gigachat" or model.startswith(("gigachat/", "gigachat_chat/")):
+            return (
+                "O provedor GigaChat não faz parte do catálogo suportado pelo Shadow. "
+                "A integração de arquivos do LiteLLM desabilita a verificação TLS ao baixar imagens por URL. "
+                "Remova esse deployment e use um provedor publicado no catálogo."
+            )
+    return None
+
+
+def ensure_litellm_ui_disabled(environment):
+    """Point LiteLLM's optional admin UI mounts at a private, empty static tree.
+
+    LiteLLM 1.111.0 mounts its bundled admin UI at /ui and its JavaScript assets
+    at /_next. Shadow exposes its own status UI separately and does not need the
+    LiteLLM dashboard. An empty _next directory keeps the API operational while
+    ensuring the bundled dashboard assets cannot be served by this Gateway.
+    """
+    ui_dir = ROOT / ".runtime" / "litellm-ui-disabled"
+    _private_parent(ui_dir / "index.html", create_parents=True)
+    ui_info = ui_dir.lstat()
+    if stat.S_ISLNK(ui_info.st_mode) or not stat.S_ISDIR(ui_info.st_mode):
+        raise ValueError("Refusing an unsafe LiteLLM UI runtime directory.")
+    if os.name != "nt":
+        os.chmod(ui_dir, 0o700)
+
+    next_dir = ui_dir / "_next"
+    _private_parent(next_dir / ".shadow-private-marker", create_parents=True)
+    next_info = next_dir.lstat()
+    if stat.S_ISLNK(next_info.st_mode) or not stat.S_ISDIR(next_info.st_mode):
+        raise ValueError("Refusing an unsafe LiteLLM static asset directory.")
+    if os.name != "nt":
+        os.chmod(next_dir, 0o700)
+
+    allowed_entries = {"index.html", ".litellm_ui_ready", "_next"}
+    unexpected = {entry.name for entry in ui_dir.iterdir()} - allowed_entries
+    if unexpected or any(next_dir.iterdir()):
+        raise ValueError("The disabled LiteLLM UI directory must remain empty except for its static placeholder.")
+
+    write_private_text(
+        ui_dir / "index.html",
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Shadow Gateway</title></head><body><main><h1>LiteLLM admin UI disabled</h1><p>The Shadow Gateway serves its API only. Use the separate Shadow status interface.</p></main></body></html>\n",
+    )
+    write_private_text(ui_dir / ".litellm_ui_ready", "Shadow-managed empty UI asset tree.\n")
+    environment["LITELLM_UI_PATH"] = str(ui_dir)
+    environment.pop("BOTOCORE_EXPERIMENTAL__PLUGINS", None)
+    # LiteLLM may download a tokenizer through huggingface_hub for some manually
+    # configured models. Disable the optional Xet native transport so untrusted
+    # remote chunk headers stay on the bounded, standard HTTP download path.
+    environment["HF_HUB_DISABLE_XET"] = "1"
+
+
 def validate(_):
     if read_private_text(LOCAL_CONFIG, missing_ok=True) is None:
         print("Execute setup primeiro.")
@@ -708,7 +832,7 @@ def validate(_):
     cfg = load_yaml(LOCAL_CONFIG, {})
     environment = os.environ.copy()
     environment.update(read_env())
-    unsupported = unsupported_authorization_config(cfg, environment)
+    unsupported = unsupported_authorization_config(cfg, environment) or unsupported_external_integrations(cfg, environment)
     if unsupported:
         print("Configuração não suportada: " + unsupported)
         return 2
@@ -728,7 +852,7 @@ def start(args):
     values = read_env()
     env = os.environ.copy()
     env.update(values)
-    unsupported = unsupported_authorization_config(cfg, env)
+    unsupported = unsupported_authorization_config(cfg, env) or unsupported_external_integrations(cfg, env)
     if unsupported:
         print("Configuração não suportada: " + unsupported)
         return 2
@@ -737,6 +861,7 @@ def start(args):
     if not values.get("LITELLM_MASTER_KEY"):
         print("Chave local ausente. Execute setup.")
         return 2
+    ensure_litellm_ui_disabled(env)
     cmd = [str(litellm_bin()), "--config", str(LOCAL_CONFIG), "--host", "127.0.0.1", "--port", str(args.port)]
     print(f"Shadow API em http://127.0.0.1:{args.port}; Ctrl+C encerra.")
     return subprocess.call(cmd, cwd=ROOT, env=env)

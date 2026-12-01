@@ -321,6 +321,110 @@ router_settings:
         self.assertIsNotNone(reason)
         self.assertIn("general_settings.custom_auth", reason)
 
+    def test_runtime_guard_rejects_non_mapping_config_without_traceback(self):
+        for config in (None, [], "not-a-mapping"):
+            with self.subTest(config=config):
+                reason = shadow.unsupported_external_integrations(config, {})
+                self.assertIn("mapa YAML", reason)
+
+    def test_runtime_guard_rejects_malformed_litellm_sections(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        for key, value, expected in (
+            ("litellm_settings", [], "litellm_settings"),
+            ("general_settings", "invalid", "general_settings"),
+            ("model_list", {}, "model_list"),
+        ):
+            with self.subTest(key=key):
+                candidate = dict(config)
+                candidate[key] = value
+                self.assertIn(expected, shadow.unsupported_external_integrations(candidate, {}))
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["model_list"][0]["litellm_params"] = []
+        self.assertIn("litellm_params", shadow.unsupported_external_integrations(config, {}))
+
+    def test_runtime_guard_rejects_external_telemetry_callbacks(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["litellm_settings"]["success_callback"] = ["athina"]
+        reason = shadow.unsupported_external_integrations(config, {})
+        self.assertIsNotNone(reason)
+        self.assertIn("callbacks", reason)
+        self.assertIn("transmitir prompts e respostas", reason)
+
+    def test_runtime_guard_rejects_custom_python_provider_handlers(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["litellm_settings"]["custom_provider_map"] = [
+            {"provider": "private", "custom_handler": "module.path.Handler"}
+        ]
+        reason = shadow.unsupported_external_integrations(config, {})
+        self.assertIsNotNone(reason)
+        self.assertIn("plugins externos", reason)
+        self.assertNotIn("module.path.Handler", reason)
+
+    def test_runtime_guard_rejects_supabase_callback_and_external_alerting(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["litellm_settings"]["callbacks"] = ["supabase"]
+        self.assertIsNotNone(shadow.unsupported_external_integrations(config, {}))
+        config["litellm_settings"].pop("callbacks")
+        config["general_settings"]["alerting"] = ["slack"]
+        self.assertIn("alerting", shadow.unsupported_external_integrations(config, {}))
+
+    def test_runtime_guard_rejects_yaml_environment_plugin_and_ui_overrides(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["environment_variables"] = {"BOTOCORE_EXPERIMENTAL__PLUGINS": "external.module:Plugin"}
+        self.assertIn("BOTOCORE_EXPERIMENTAL__PLUGINS", shadow.unsupported_external_integrations(config, {}))
+        config["environment_variables"] = {"HF_HUB_DISABLE_XET": "0"}
+        self.assertIn("não aceita reativar", shadow.unsupported_external_integrations(config, {}))
+        config["environment_variables"] = {"LITELLM_UI_PATH": "/tmp/attacker-ui"}
+        self.assertIn("controla LITELLM_UI_PATH", shadow.unsupported_external_integrations(config, {}))
+
+    def test_runtime_guard_accepts_explicitly_disabled_xet_environment_override(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["environment_variables"] = {"HF_HUB_DISABLE_XET": "true"}
+        self.assertIsNone(shadow.unsupported_external_integrations(config, {}))
+
+    def test_runtime_guard_rejects_gigachat_custom_provider(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["model_list"][0]["litellm_params"]["custom_llm_provider"] = "gigachat"
+        reason = shadow.unsupported_external_integrations(config, {})
+        self.assertIsNotNone(reason)
+        self.assertIn("GigaChat", reason)
+
+    def test_litellm_ui_uses_a_private_empty_static_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "install"
+            root.mkdir()
+            env = {
+                "LITELLM_UI_PATH": "/attacker/controlled/path",
+                "BOTOCORE_EXPERIMENTAL__PLUGINS": "x=y",
+                "HF_HUB_DISABLE_XET": "0",
+            }
+            with patch.object(shadow, "ROOT", root):
+                shadow.ensure_litellm_ui_disabled(env)
+            ui_dir = root / ".runtime" / "litellm-ui-disabled"
+            self.assertEqual(env["LITELLM_UI_PATH"], str(ui_dir))
+            self.assertNotIn("BOTOCORE_EXPERIMENTAL__PLUGINS", env)
+            self.assertEqual(env["HF_HUB_DISABLE_XET"], "1")
+            self.assertTrue((ui_dir / "index.html").is_file())
+            self.assertTrue((ui_dir / ".litellm_ui_ready").is_file())
+            self.assertTrue((ui_dir / "_next").is_dir())
+            self.assertEqual(list((ui_dir / "_next").iterdir()), [])
+            self.assertIn("admin UI disabled", (ui_dir / "index.html").read_text(encoding="utf-8"))
+            if os.name != "nt":
+                self.assertEqual(ui_dir.stat().st_mode & 0o777, 0o700)
+                self.assertEqual((ui_dir / "index.html").stat().st_mode & 0o777, 0o600)
+
+    @unittest.skipIf(os.name == "nt", "Symlink creation may require Windows Developer Mode or elevation.")
+    def test_litellm_ui_refuses_a_symlinked_runtime_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "install"
+            outside = Path(directory) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            (root / ".runtime").symlink_to(outside, target_is_directory=True)
+            with patch.object(shadow, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    shadow.ensure_litellm_ui_disabled({})
+
     def test_runtime_guard_rejects_database_url_from_environment_without_leaking_it(self):
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
         secret_url = "postgres://user:secret@db.internal/shadow"
@@ -385,6 +489,23 @@ router_settings:
             launch.assert_not_called()
             self.assertIn("general_settings.custom_auth", output.getvalue())
             self.assertNotIn("litellm.proxy.example_config_yaml", output.getvalue())
+
+    def test_start_disables_litellm_ui_before_launch_and_keeps_api_env(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "install"
+            (root / "config").mkdir(parents=True)
+            config_path = root / "config" / "shadow.yaml"
+            config_path.write_text(yaml.safe_dump(shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})), encoding="utf-8")
+            env_path = root / ".env"
+            env_path.write_text("LITELLM_MASTER_KEY=local-secret\n", encoding="utf-8")
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "LOCAL_CONFIG", config_path), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "litellm_bin", return_value=root / ".venv" / "bin" / "litellm"), patch.object(shadow, "private_path_exists", return_value=True), patch.dict(os.environ, {"BOTOCORE_EXPERIMENTAL__PLUGINS": "x=y"}, clear=True), patch.object(shadow.subprocess, "call", return_value=0) as launch:
+                result = shadow.start(type("Args", (), {"port": 4000})())
+            self.assertEqual(result, 0)
+            child_env = launch.call_args.kwargs["env"]
+            self.assertEqual(child_env["LITELLM_UI_PATH"], str(root / ".runtime" / "litellm-ui-disabled"))
+            self.assertNotIn("BOTOCORE_EXPERIMENTAL__PLUGINS", child_env)
+            self.assertEqual(child_env["HF_HUB_DISABLE_XET"], "1")
+            self.assertIn("LITELLM_MASTER_KEY", child_env)
 
     def test_start_refuses_database_url_from_private_env_before_launching_litellm(self):
         with tempfile.TemporaryDirectory() as directory:

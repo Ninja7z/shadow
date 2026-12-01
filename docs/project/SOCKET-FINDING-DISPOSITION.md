@@ -1,5 +1,5 @@
 **Snapshot:** current post-trim Socket scan retrieved 2026-11-30; register regenerated from the raw export and reconciled 2026-12-01
-**State:** all 911 current stable alert keys are recorded; every row remains OPEN pending individual evidence-based disposition
+**State:** all 911 current stable alert keys are recorded; 369 have source/reachability crosswalks (47 potential-vulnerability, 34 gptSecurity, 288 gptAnomaly), and 57 license rows have exact notice-inventory matches pending legal review; every raw row remains OPEN
 **Current scan:** `9ee03f2d-2917-439d-a129-820843f7f7a9` (repository `shadow`, branch `security/minimal-proxy-runtime-trim`, immediately before PR #40 merge)
 **Current register:** [`socket-alert-register-2026-11-30.csv`](socket-alert-register-2026-11-30.csv), one row per current stable alert key, reproducible with `scripts/socket_export_ledger.py`
 **Historical baseline:** scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` and its 956-row ledger [`socket-alert-register-2026-11-29.csv`](socket-alert-register-2026-11-29.csv) are retained as the pre-trim comparison
@@ -55,6 +55,72 @@ All 34 current `gptSecurity` stable keys now have a per-key source/reachability 
 | PyYAML example | 1 | `yaml-highlight` uses `full_load` in an upstream example; Shadow and LiteLLM Gateway loaders use SafeLoader-based APIs. |
 
 These are per-key source/reachability reviews, **not assertions that upstream code has been removed or all alerts are false positives**. The LiteLLM custom-auth path is actively blocked by a new Shadow runtime guard. NumPy is optional and manual source builds remain unsupported. The original 911-row alert ledger remains OPEN for every key; organization policy is unchanged. The separate sidecar documents evidence without altering raw Socket status.
+
+### Current 288 GPT-anomaly IDs — individual source and Gateway review (2026-12-01)
+
+The current scan's 288 `gptAnomaly` keys now each have an individual row in [`socket-gpt-anomaly-dispositions-2026-12-01.csv`](socket-gpt-anomaly-dispositions-2026-12-01.csv). This is not a single CFFI finding or a package-level blanket disposition: the crosswalk preserves all 288 stable keys, raw package/version/path/occurrence/policy fields, the full scanner note, confidence, source behavior, Gateway reachability, control and residual risk. It contains **82 distinct exact evidence fingerprints** (package + version + file location + scanner note) across **25 package identities**. All 288 flagged file paths resolve against a versioned source distribution, the exact locked wheel, the verified pywin32 artifact or the npm package tree. PyPI sdist/wheel SHA-256 values, the pywin32 `b312` source commit, and the npm `yaml@2.9.1` lock integrity are recorded per row.
+
+| Package | IDs | Review focus |
+|---|---:|---|
+| `cffi` | 104 | Two distinct build/code-generation `exec` paths. CFFI is in the core lock, but supported core installation is hash-verified and wheel-only; source-build hooks remain risky when users manually build untrusted extensions. |
+| `numpy` | 71 | Optional audio only. Separates `_datasource.py` URL/cache I/O, F2PY/Meson code generation, native-load examples, and individual docs/CI/maintainer tools. Supported audio setup is wheel-only; no Gateway callsite for DataSource was found. |
+| `pywin32` | 35 | Five distinct Windows utilities/demos, seven IDs each. They are actually present in the Windows wheel: IIS/ISAPI deployment, privileged ACL/audit demo, service/debug utility, debug-DLL registry helper and Explorer/PIDL pickle demo. No Shadow/LiteLLM callsite uses them; they are not absent from the package. |
+| `cryptography` | 19 | RSA parameter/prime-recovery APIs. These are legitimate key-recovery helpers, not malware; no Gateway callsite passes request data to them. |
+| `litellm` | 16 | Four telemetry/UI/export groups plus GigaChat image fetch and the access-group fail-open. Shadow now blocks third-party logging callbacks, GigaChat deployments, the bundled admin UI assets and unsupported authorization settings before launch. |
+| `huggingface-hub` | 8 | Explicit CLI extension execution, Git LFS transfer IPC, WaveSpeed output/path handling and a **real residual path-traversal issue** in remote skill installation. The latter is outside the Gateway request path and remains unfixed in the pinned upstream CLI. |
+| `mcp` | 4 | Client/server examples: command launch with inherited environment, demo OAuth/bearer authentication and website-fetch SSRF. None of the flagged example files is imported or started by the Gateway. |
+| `fastapi`, `orjson`, `pygments` | 9 | Documentation/tutorial examples, native unwinding primitives and explicit dynamic lexer loading. No tainted Gateway invocation of the flagged helpers was identified. |
+| `anyio`, `botocore`, `fsspec`, `hf-xet`, `jinja2`, `prompt-toolkit`, `pyyaml` | 12 | Process-pool pickle IPC, environment-selected Botocore plugins, FTP, Xet chunk parsing, bytecode-cache pickle, interactive shell toolbar and test-only YAML helpers. The Gateway has no call path for the flagged process/FTP/cache/toolbar/test helpers; Shadow strips the Botocore plugin environment, rejects the same plugin variable in LiteLLM YAML `environment_variables`, disables Xet in the child process, and rejects YAML overrides that would re-enable Xet. |
+| `backports-zstd`, `pynacl`, `sniffio`, `soundfile`, `tiktoken`, `typing-inspection`, `uvloop`, `yaml` | 8 | Native thread-pool callback/Argon2 primitives, maintainer or docs/build scripts, platform-specific source and optional YAML reviver callbacks. They are legitimate library/build capabilities; no untrusted Gateway callback path was identified. |
+
+**Scanner-field discrepancy preserved:** every one of the 288 raw Socket rows says `severity=low`, while the nested scanner `props_json.risk` says `medium` for all 288. The crosswalk keeps both fields and does not silently choose one. The nested confidence values range from 0.60 to 0.99. Every key also retains `policy_action=ignore` from `org-policy`; this is suppression, not a repair or a false-positive determination.
+
+**Pinned-source verification:** LiteLLM `1.111.0` reads `LITELLM_UI_PATH` when mounting `/ui` and `/_next`; the Shadow-managed replacement keeps the API process but serves no bundled dashboard JavaScript. See the [pinned LiteLLM mount implementation](https://github.com/BerriAI/litellm/blob/v1.111.0/litellm/proxy/proxy_server.py#L2658-L2784). The pinned Hugging Face Hub `2.4.0` reads `HF_HUB_DISABLE_XET` as a boolean environment switch; see [its constants implementation](https://github.com/huggingface/huggingface_hub/blob/v2.4.0/src/huggingface_hub/constants.py#L301-L303). These checks validate the exact dependency versions in `requirements.lock`, not a floating upstream version.
+
+**Runtime controls added or confirmed in the supported Gateway:** `litellm_settings` callbacks/guardrails/alerting/custom provider hooks are rejected; GigaChat is not accepted; the LiteLLM dashboard's `/ui` and `/_next` assets point to a private empty static tree; `BOTOCORE_EXPERIMENTAL__PLUGINS` is removed from the child environment and rejected in YAML `environment_variables`; `HF_HUB_DISABLE_XET=1` keeps Hugging Face tokenizer downloads on the ordinary HTTP fallback, with YAML attempts to re-enable Xet rejected; existing single-user authorization validation blocks DB-backed group scopes and custom auth. These controls preserve the OpenAI/Anthropic API path, not the optional LiteLLM admin dashboard or third-party integrations.
+
+**Residuals are explicit:** Hugging Face's `hf skills add/update` helper still joins remote bucket paths without a final containment check; the Gateway does not invoke it, but the upstream CLI can. The pywin32 examples/admin tools remain in the Windows wheel, CFFI source-build hooks remain in upstream source, and manual source builds/third-party CLI use are outside the supported Gateway path. No raw alert was closed or relabeled `false_positive`; all 288 remain `OPEN` in the register.
+
+### Current 57 license-category IDs — notice inventory crosswalk (2026-12-01)
+
+The 57 current license-category keys now each match an exact package/version row in `THIRD_PARTY_NOTICES.md`; the per-key join is recorded in [`socket-license-dispositions-2026-12-01.csv`](socket-license-dispositions-2026-12-01.csv). The rows preserve the raw alert key, package, version, alert type, source location, policy and OPEN status, alongside the notice section, reported license evidence and upstream package reference. The notice inventory validator passes for 107 Python core pins, two optional audio-only additions and seven npm packages, and all 57 Socket license rows have an exact version match.
+
+**This is inventory reconciliation, not legal clearance.** The notice validator explicitly does not interpret license terms or verify the exact redistributed artifacts. In particular, `copyleftLicense`, `nonpermissiveLicense`, `unidentifiedLicense`, `ambiguousClassifier` and `licenseException` still require artifact-level license-file review and compatibility assessment before release. All 57 raw Socket rows remain `OPEN`; policy `ignore` is suppression, not remediation or permission to redistribute.
+
+### Remaining 485 behavior/capability IDs — exact dependency-scope mapping (2026-12-01)
+
+Before interpreting these signals as Gateway exposure, all 485 stable keys were joined to the exact locked package version: **467** rows map to 106 Python core distributions, **13** to two optional-audio-only distributions, and **5** to four npm distributions. No row is currently unmatched to a shipped lock entry. The alert types are 177 `urlStrings`, 87 `filesystemAccess`, 54 `networkAccess`, 51 `shellAccess`, 48 `usesEval`, 32 `hasNativeCode`, 24 `envVars`, 7 `installScripts` and 5 `gptDidYouMean`.
+
+This is dependency-scope mapping only, not source-path or call-reachability disposition. It does not establish that the flagged behavior is safe, malicious, or reachable from user requests. The optional-audio rows need to be assessed separately from the default Gateway install; npm rows need to be assessed against the published package tree; Python-core rows need exact artifact path and callsite review. The 485 raw rows remain `OPEN`, and policy `ignore` remains suppression rather than remediation. Regression test: `tests/test_socket_other_alert_scope.py`.
+
+### Remaining 485 — source-location evidence coverage (2026-12-01)
+
+The package/version join above is not enough to establish what code Socket flagged. The raw register's `file_locations` coverage is incomplete for several behavior categories, so the following counts are the actual next-review queue, not presumed false positives:
+
+| Category | IDs | IDs with a source location | Still missing a source location |
+|---|---:|---:|---:|
+| `shellAccess` | 51 | 4 | 47 |
+| `usesEval` | 48 | 18 | 30 |
+| `envVars` | 24 | 11 | 13 |
+| `filesystemAccess` | 87 | 17 | 70 |
+| `networkAccess` | 54 | 17 | 37 |
+| `installScripts` | 7 | 7 | 0 |
+| `hasNativeCode` | 32 | 26 | 6 |
+
+These seven execution-relevant categories account for 303 IDs; only 100 currently include a file location in the export. The remaining 203 cannot be source-reviewed from the current CSV alone. In particular, **47 of 51 shell-access alerts lack a path**, so they cannot responsibly be declared benign or fixed by changing Shadow code. The next evidence request must obtain Socket's per-alert source snippets/locations (or reproduce the scanner output against the exact package artifact). The 7 install-script findings all include build-script paths and should be reviewed as build-time behavior separately from runtime execution.
+
+All rows remain `OPEN`. A missing source location is an evidence gap, not a clean result.
+
+#### `shellAccess` — the four available source locations
+
+The 51 shell-access IDs are high priority, but the export supplies a source path for only four. Those four are: `pycparser==3.12` at `pycparser/__init__.py:382-417`; `python-dateutil==2.9.0.post0` at `dateutil/zoneinfo/rebuild.py:67-114`; `soundfile==0.14.0` at `soundfile-0.14.0/doc/conf.py:473-508`; and `orjson==3.13.0` at `orjson-3.13.0/include/yyjson/yyjson.h:0-0`. The SoundFile path is documentation configuration; the orjson path is a C header, not a Python shell invocation. The exact upstream sources clarify the two Python capabilities: `pycparser.preprocess_file()` invokes the configured C preprocessor, and `parse_file()` only does so when its caller explicitly sets `use_cpp=True`; Shadow has no direct `pycparser` import or call. `dateutil.zoneinfo.rebuild.rebuild()` is a timezone-database maintenance utility that invokes `zic` to rebuild the bundled timezone archive; it is not part of ordinary timezone lookup, and Shadow has no direct call to it. The SoundFile path is Sphinx documentation configuration, while the orjson path is a C header. These are strong non-runtime indicators, but the alerts remain open until Socket reachability and the exact installed artifact are reconciled. The other 47 have no source location in the export. Regression coverage pins the exact four locations while keeping all 51 rows open.
+
+#### `installScripts` preliminary classification
+
+All 7 `installScripts` records point to Rust `build.rs` files, not to a project-owned Shadow startup script: `cryptography==50.0.2`, `granian==2.8.9`, `jiter==0.19.0`, `litellm==1.111.0`, `orjson==3.13.0`, `pydantic-core==2.50.5`, and `rpds-py==2026.9.1`. These are build-time hooks for native-extension/toolchain setup. The current source checkout does not contain the extracted package source trees, and the Socket CSV has no source snippets (`props_variants_json` is empty), so the actual commands in those hooks have not yet been reviewed. This makes the alert class understandable but **not yet cleared**.
+
+The supported installation boundary is independently verifiable: `scripts/shadow.py` installs the core lock through both the `uv` and `pip` paths with `--require-hashes --only-binary=:all:`. The release workflow and Linux/Windows/macOS CI also resolve the same core lock with that wheel-only constraint. This is why the supported installer does not execute any of these Rust `build.rs` hooks. A wheel installation does not execute package `build.rs` hooks. The exact seven-key crosswalk is [`socket-install-script-dispositions-2026-12-01.csv`](socket-install-script-dispositions-2026-12-01.csv): each row is `mitigated_for_supported_wheel_only_install; source_build_hooks_remain`, while its raw alert status remains `OPEN`. This is a supported-path mitigation, **not** proof that the upstream build scripts are safe. Manual source builds or installs that bypass Shadow's managed setup remain outside the supported boundary; obtain the exact sdist/build snippets before making any claim about their behavior.
+ Regression coverage: `tests/test_socket_other_alert_scope.py` asserts these counts and verifies that scope mapping does not change raw review status.
 
 ### Before/after key reconciliation
 
@@ -241,3 +307,27 @@ The remaining 17 potential-vulnerability IDs in the old export are all PyYAML’
 
 
 The post-trim scan `9ee03f2d-2917-439d-a129-820843f7f7a9` is now the current scan and its 911-key CSV is committed at `socket-alert-register-2026-11-30.csv`. Reconciliation against the historical 956-key register found 45 removed alert IDs and zero new IDs after PR #40. All 911 current rows remain OPEN and carry `action: ignore` from organization policy (633 low, 278 middle). The dashboard's zero-active view, the report's `healthy=true` and the default warn report are policy-filtered; none is evidence that the raw findings have been remediated.
+
+## Source-location triage: `usesEval` and `filesystemAccess` (2026-12-01)
+
+The current 911-key register contains 48 `usesEval` IDs and 87 `filesystemAccess` IDs. Socket supplies a source location for only 18 and 17 respectively. This is a coverage limitation: absence of a location is not evidence that a package is clean, and a path in a package archive is not evidence that Shadow executes it.
+
+The 18 `usesEval` source hits span: botocore, FastAPI, frozenlist, Gunicorn, h11, HTTPX, huggingface-hub, markdown-it-py, packaging, propcache, Pydantic, regex, Rich, six, tiktoken, tqdm, websockets and yarl. Several locations are explicitly tests, examples, setup/build tooling, documentation or educational CLI code (including FastAPI/HTTPX tests, Gunicorn examples, h11/websockets setup, packaging docs and tiktoken's educational module). The remaining locations are in shipped Python modules and need call-path review; do not infer safety from the package name or from the fact that a scanner labels the behavior `eval`.
+
+The 17 `filesystemAccess` source hits span: @clack/prompts, aiosignal, attrs, FastAPI, importlib-metadata, jmespath, jsonschema-specifications, mcp-types, oauthlib, PyYAML, referencing, rpds-py, six, typing-extensions, tzdata, uvloop and zipp. The reported paths include tests, docs, nox/setup/build helpers and shipped modules. The higher-priority runtime-looking paths include @clack/prompts' distributed JS bundle, FastAPI's background module, mcp-types' type module, PyYAML's serializer, typing-extensions, uvloop's test base and zipp; the raw scan JSON contains a `props` object only for `@clack/prompts` (`{"module":"node:fs"}`); the other 17 located filesystem records have `props: null`, and all located `usesEval` records have no `props` field. The export therefore gives us paths and line ranges, not the actual matched source snippets or behavior. These remain leads rather than confirmed data exfiltration or arbitrary file access.
+
+Shadow's own file operations are concentrated in `scripts/shadow.py` and use explicit paths, `O_NOFOLLOW`, directory-relative opens and bounded config reads/writes. That code is not evidence that third-party package alerts are harmless; it defines the first-party call path to compare against the exact dependency source. A local grep of the checkout found no direct imports/calls for FastAPI, mcp-types, huggingface-hub, tiktoken or tqdm; these are not installed in the host Python environment, so this grep is not a substitute for inspecting the managed lock artifacts.
+
+**Disposition:** no `usesEval` or `filesystemAccess` ID was closed, suppressed, or reclassified as false positive. Next evidence required: retrieve the exact Socket alert `props`/source snippets (not just file paths), inspect the exact locked wheel/sdist contents for the shipped-module hits, and trace whether Shadow's supported CLI/runtime imports or invokes them. The regression test pins the complete 18/17 source-hit package inventory and requires all rows to remain `OPEN`.
+
+## Source-location triage: network, environment and URL indicators (2026-12-01)
+
+The current register has 54 `networkAccess` IDs (17 with source locations), 24 `envVars` IDs (11 with locations), and 177 `urlStrings` IDs (none with a source location). These are capability indicators, not proof that prompts, credentials or private files leave the machine. Conversely, the 37 missing network/environment locations and all 177 unlocated URL indicators remain evidence gaps, not clean results.
+
+The located `networkAccess` paths include explicit tests and maintenance tooling (`backports-zstd` tests, MarkdownIt tests, multidict/orjson/wcwidth table-generation tools, Pydantic path tests, idna data tooling and tzlocal mapping updater). Other paths are shipped modules: boto3 compatibility handling, cryptography X.509 verification types, FastAPI OpenAPI utilities, filelock host identity, Granian multiprocessing, MCP streamable HTTP, OpenTelemetry propagation, prompt-toolkit's optional telnet server and tiktoken's remote BPE loader. These need a reachability/configuration review. In particular, MCP streamable HTTP and tiktoken remote loading are legitimate network features with distinct trust boundaries; their presence in dependencies does not establish that Shadow enables them for a request.
+
+The located `envVars` paths include Clack terminal accessibility/CI detection, aiohttp's vendored llhttp lint configuration, dnspython Windows utilities, FastAPI's client-generation tutorial, FileLock development tasks, Granian native runtime, Requests utility handling, rpds-py build script, tzlocal Windows timezone support and urllib3's Emscripten worker. The two Clack findings identify `ACCESSIBLE` and `CI`, not credential variable names. Granian and Requests are shipped modules and remain higher-priority for exact source review.
+
+`urlStrings` has 177 IDs but no file locations or matched URL values in the normalized export. No URL allowlist or blanket network block is justified from this data: the Gateway must contact configured inference providers, and local Ollama traffic must remain loopback-only. Obtain the raw per-alert source evidence from Socket before changing outbound networking.
+
+**Disposition:** all 255 IDs across these three types remain `OPEN`. The new regression test pins the complete 17/11 source-hit package inventories, the 177 URL indicator count and the open status. No alert was closed or suppressed.
