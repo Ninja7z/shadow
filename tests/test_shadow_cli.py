@@ -377,6 +377,28 @@ router_settings:
         config["environment_variables"] = {"LITELLM_UI_PATH": "/tmp/attacker-ui"}
         self.assertIn("controla LITELLM_UI_PATH", shadow.unsupported_external_integrations(config, {}))
 
+    def test_runtime_guard_normalizes_yaml_environment_names_case_insensitively(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        for key in ("botocore_experimental__plugins", "Botocore_Experimental__Plugins"):
+            config["environment_variables"] = {key: "external.module:Plugin"}
+            self.assertIn("BOTOCORE_EXPERIMENTAL__PLUGINS", shadow.unsupported_external_integrations(config, {}))
+        for key in ("hf_hub_disable_xet", "Hf_Hub_Disable_Xet"):
+            config["environment_variables"] = {key: "0"}
+            self.assertIn("não aceita reativar", shadow.unsupported_external_integrations(config, {}))
+        for key in ("litellm_ui_path", "LiteLLM_UI_PATH"):
+            config["environment_variables"] = {key: "/tmp/attacker-ui"}
+            self.assertIn("controla LITELLM_UI_PATH", shadow.unsupported_external_integrations(config, {}))
+        config["environment_variables"] = {
+            "HF_HUB_DISABLE_XET": "1",
+            "hf_hub_disable_xet": "0",
+        }
+        self.assertIn("não aceita reativar", shadow.unsupported_external_integrations(config, {}))
+
+    def test_runtime_guard_rejects_non_string_environment_variable_names(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["environment_variables"] = {1: "unexpected"}
+        self.assertIn("nomes de variáveis em texto", shadow.unsupported_external_integrations(config, {}))
+
     def test_runtime_guard_accepts_explicitly_disabled_xet_environment_override(self):
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
         config["environment_variables"] = {"HF_HUB_DISABLE_XET": "true"}

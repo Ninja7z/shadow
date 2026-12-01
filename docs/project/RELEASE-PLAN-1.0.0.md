@@ -44,3 +44,8 @@ Shadow Gateway remains a self-hosted, terminal-first multiprovider API gateway. 
 - Never claim a client/model/OS combination is supported without recorded evidence.
 - Do not add features outside the Gateway boundary to meet the deadline.
 - If a release gate is not met, surface the blocker immediately; the date is a target, not permission to ship known unsafe behavior.
+
+
+## Dependency audit follow-up
+
+The 2026-12-01 dependency-audit run found CVE-2026-140095 in `semver==3.1.2` (fixed upstream in `3.1.3`). The core lock, direct requirements minimum, constraints and notice inventory have been updated to `3.1.3`; the fresh `pip-audit` and release-gates workflows must pass before a release candidate can proceed. See `DEPENDENCY-SECURITY-AUDIT-2026-12-01.md`.

@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTER = ROOT / "docs/project/socket-alert-register-2026-11-30.csv"
+SEMVER_REMEDIATION = ROOT / "docs/project/socket-semver-remediation-2026-12-01.csv"
 
 
 def canonical(name):
@@ -28,13 +29,16 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
         with REGISTER.open(encoding="utf-8", newline="") as handle:
             rows = list(csv.DictReader(handle))
         cls.rows = [row for row in rows if row["alert_type"] not in ("potentialVulnerability", "gptAnomaly", "gptSecurity") and "license" not in row["alert_type"].lower() and "license" not in row["category"].lower()]
+        with SEMVER_REMEDIATION.open(encoding="utf-8", newline="") as handle:
+            cls.semver_remediations = list(csv.DictReader(handle))
         cls.core = read_lock(ROOT / "requirements.lock")
         cls.audio = read_lock(ROOT / "requirements-audio.lock")
         package_lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
         cls.npm = {path.rsplit("node_modules/", 1)[-1].lower(): metadata.get("version") for path, metadata in package_lock["packages"].items() if "node_modules/" in path and isinstance(metadata, dict)}
 
     def test_all_485_other_alerts_map_to_exact_locked_dependency_scope(self):
-        counts = {"python-core": 0, "python-audio-only": 0, "npm": 0}
+        counts = {"python-core": 0, "python-audio-only": 0, "npm": 0, "superseded-by-fixed-core-version": 0}
+        superseded = {row["alert_key"]: row for row in self.semver_remediations}
         for row in self.rows:
             name = canonical(row["package"])
             version = row["version"]
@@ -44,10 +48,26 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
                 counts["python-audio-only"] += 1
             elif self.npm.get(row["package"].lower()) == version:
                 counts["npm"] += 1
+            elif row["alert_key"] in superseded:
+                remediated = superseded[row["alert_key"]]
+                self.assertEqual((name, version), ("semver", remediated["scanned_version"]))
+                self.assertEqual(self.core.get(name), remediated["current_locked_version"])
+                counts["superseded-by-fixed-core-version"] += 1
             else:
                 self.fail(f"Unmapped Socket alert {row['alert_key']}: {row['package']}=={version}")
         self.assertEqual(len(self.rows), 485)
-        self.assertEqual(counts, {"python-core": 467, "python-audio-only": 13, "npm": 5})
+        self.assertEqual(counts, {"python-core": 466, "python-audio-only": 13, "npm": 5, "superseded-by-fixed-core-version": 1})
+
+    def test_semver_historical_socket_signal_is_distinct_from_the_new_cve_remediation(self):
+        self.assertEqual(len(self.semver_remediations), 1)
+        row = self.semver_remediations[0]
+        source = next(item for item in self.rows if item["alert_key"] == row["alert_key"])
+        self.assertEqual((source["package"], source["version"], source["alert_type"]), ("semver", "3.1.2", "urlStrings"))
+        self.assertEqual(row["raw_alert_status"], "OPEN")
+        self.assertIn("not this CVE", row["dependency_audit_finding"])
+        self.assertEqual(row["current_locked_version"], "3.1.3")
+        self.assertEqual(self.core["semver"], "3.1.3")
+        self.assertIn("CVE-2026-140095", row["dependency_audit_finding"])
 
     def test_high_signal_categories_record_source_path_coverage_without_closing_findings(self):
         expected = {

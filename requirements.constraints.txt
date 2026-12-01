@@ -6,4 +6,4 @@ httpx==0.28.1
 huggingface-hub==2.4.0
 openai==3.59.0
 regex==2026.11.23
-semver==3.1.2
+semver==3.1.3

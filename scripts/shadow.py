@@ -749,18 +749,24 @@ def unsupported_external_integrations(config, environment):
     configured_environment = config.get("environment_variables", {})
     if not isinstance(configured_environment, dict):
         return "O Shadow exige environment_variables como um mapa YAML quando essa seção é usada."
-    if "BOTOCORE_EXPERIMENTAL__PLUGINS" in configured_environment:
+    if any(not isinstance(key, str) for key in configured_environment):
+        return "As chaves de environment_variables devem ser nomes de variáveis em texto."
+    normalized_environment = {}
+    for key, value in configured_environment.items():
+        normalized_environment.setdefault(key.upper(), []).append(value)
+    if "BOTOCORE_EXPERIMENTAL__PLUGINS" in normalized_environment:
         return (
             "O Shadow bloqueia BOTOCORE_EXPERIMENTAL__PLUGINS também dentro do YAML. "
             "Essa variável pode carregar plugins Python externos no Botocore."
         )
-    xet_override = configured_environment.get("HF_HUB_DISABLE_XET")
-    if xet_override is not None and str(xet_override).strip().lower() not in ("1", "true", "yes", "on"):
+    xet_overrides = normalized_environment.get("HF_HUB_DISABLE_XET", [])
+    allowed_xet_values = {"1", "true", "yes", "on"}
+    if any(str(value).strip().lower() not in allowed_xet_values for value in xet_overrides):
         return (
             "O Shadow mantém HF_HUB_DISABLE_XET ativo e não aceita reativar o transporte Xet "
             "por environment_variables no YAML."
         )
-    if "LITELLM_UI_PATH" in configured_environment:
+    if "LITELLM_UI_PATH" in normalized_environment:
         return "O Shadow controla LITELLM_UI_PATH para manter os arquivos do painel LiteLLM desabilitados."
 
     model_list = config.get("model_list", [])

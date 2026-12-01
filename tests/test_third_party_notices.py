@@ -10,6 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from validate_third_party_notices import validate_notice_coverage
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
 class ThirdPartyNoticeCoverageTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(prefix="shadow-third-party-notices-")
@@ -88,6 +91,16 @@ Text.
         )
         errors = validate_notice_coverage(self.root)
         self.assertTrue(any("audio lock: alpha-pkg version 1.1.0 differs from core 1.0.0" in error for error in errors))
+
+    def test_semver_security_fix_is_pinned_in_all_dependency_metadata(self) -> None:
+        core = (PROJECT_ROOT / "requirements.lock").read_text(encoding="utf-8")
+        constraints = (PROJECT_ROOT / "requirements.constraints.txt").read_text(encoding="utf-8")
+        requirements = (PROJECT_ROOT / "requirements.txt").read_text(encoding="utf-8")
+        notices = (PROJECT_ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        self.assertIn("semver==3.1.3", core)
+        self.assertIn("semver==3.1.3", constraints)
+        self.assertIn("semver<4,>=3.1.3", requirements)
+        self.assertIn("| semver | 3.1.3 |", notices)
 
     def test_empty_core_lock_is_rejected(self) -> None:
         (self.root / "requirements.lock").write_text("# no pinned packages\n", encoding="utf-8")

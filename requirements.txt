@@ -36,4 +36,4 @@ inquirerpy<1.0,>=0.3.4
 tomlkit<1.0,>=0.13.3
 backports-zstd<2.0,>=1.0.0; python_full_version < "3.14"
 expression<6.0,>=5.6.0
-semver<4,>=3.0.4
+semver<4,>=3.1.3

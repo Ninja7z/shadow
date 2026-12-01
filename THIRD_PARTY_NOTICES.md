@@ -1,6 +1,6 @@
 # Third-party dependency notices
 
-Inventory snapshot: 2026-11-30. This file describes the exact versions pinned by the Python core/audio locks and the npm dependency tree. It is a compliance aid, not legal advice or a substitute for reviewing each upstream license and the exact artifacts distributed in a product.
+Inventory snapshot: 2026-12-01. This file describes the exact versions pinned by the Python core/audio locks and the npm dependency tree. It is a compliance aid, not legal advice or a substitute for reviewing each upstream license and the exact artifacts distributed in a product.
 
 ## Scope and method
 
@@ -99,7 +99,7 @@ Inventory snapshot: 2026-11-30. This file describes the exact versions pinned by
 | rpds-py | 2026.9.1 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/rpds-py/2026.9.1/) |
 | rq | 2.12.0 | BSD-2-Clause (SPDX expression) | [PyPI](https://pypi.org/project/rq/2.12.0/) |
 | s3transfer | 0.19.3 | Apache License 2.0 (PyPI License field) | [PyPI](https://pypi.org/project/s3transfer/0.19.3/) |
-| semver | 3.1.2 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/semver/3.1.2/) |
+| semver | 3.1.3 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/semver/3.1.3/) |
 | six | 1.17.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/six/1.17.0/) |
 | sniffio | 1.3.1 | MIT OR Apache-2.0 (PyPI License field) | [PyPI](https://pypi.org/project/sniffio/1.3.1/) |
 | sse-starlette | 3.7.1 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/sse-starlette/3.7.1/) |

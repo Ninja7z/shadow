@@ -30,7 +30,7 @@ This removes nine package identities from the core lock: 116 -> 107. The clean L
 - Python unit tests: 109 passed.
 - Node CLI tests: 104 passed.
 - Third-party notice inventory validator: passed (107 core pins, 2 optional audio additions, 7 npm packages).
-- `pip-audit` across core and optional audio locks: no known vulnerabilities found.
+- At the time of this 2026-11-30 audit snapshot, `pip-audit` across core and optional audio locks reported no known vulnerabilities. A newly published semver advisory was detected by the 2026-12-01 workflow and is recorded separately in `DEPENDENCY-SECURITY-AUDIT-2026-12-01.md`; do not reuse this historical result as the current audit status.
 
 This is a dependency-scope reduction, not a claim that every Socket alert is resolved. PyYAML remains a core dependency; NumPy remains in the optional audio lock. Socket policy suppression (`ignore`) is not remediation.
 
