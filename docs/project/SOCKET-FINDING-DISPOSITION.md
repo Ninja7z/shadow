@@ -1,15 +1,40 @@
-**Snapshot:** raw Socket scan retrieved 2026-11-29; normalized register regenerated 2026-11-30
-**State:** all 956 stable alert keys are recorded; every row remains OPEN pending individual evidence-based disposition
-**Current scan:** `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` (repository `shadow`, branch `main`, commit `508fbca6399ec04ab063d8fec819eaf264e62906`)
-**Register:** [`socket-alert-register-2026-11-29.csv`](socket-alert-register-2026-11-29.csv), one row per stable alert key, reproducible with `scripts/socket_export_ledger.py`
-**Raw source:** JSON export and API token remain outside Git; the committed CSV is a normalized evidence index, not the raw export
+**Snapshot:** current post-trim Socket scan retrieved 2026-11-30; register regenerated from the raw export and reconciled 2026-12-01
+**State:** all 911 current stable alert keys are recorded; every row remains OPEN pending individual evidence-based disposition
+**Current scan:** `9ee03f2d-2917-439d-a129-820843f7f7a9` (repository `shadow`, branch `security/minimal-proxy-runtime-trim`, immediately before PR #40 merge)
+**Current register:** [`socket-alert-register-2026-11-30.csv`](socket-alert-register-2026-11-30.csv), one row per current stable alert key, reproducible with `scripts/socket_export_ledger.py`
+**Historical baseline:** scan `3a1157d0-8cb3-44c9-8c5b-4bc07b62fe3b` and its 956-row ledger [`socket-alert-register-2026-11-29.csv`](socket-alert-register-2026-11-29.csv) are retained as the pre-trim comparison
+**Raw source:** both raw JSON exports and the API token remain outside Git; committed CSVs are normalized evidence indices, not the raw exports
 **Release relevance:** mandatory gate before the 1.0.0 stable tag; a recorded finding is not a resolved finding
+
+## Current post-trim scan — 2026-11-30 export, reconciled 2026-12-01
+
+The fresh scan was generated from the dependency-trim branch immediately before PR #40 merged. Rebuilding the ledger directly from the retained raw scan-view JSON yields **2,770 package records, 116 unique package identities, 8,127 alert occurrences and 911 unique alert keys**. The ledger has 905 PyPI and 6 npm alert rows; those are ecosystem record counts, not unique package-name counts.
+
+| Measure | Current export |
+|---|---:|
+| Raw package records | 2,770 |
+| Unique package identities | 116 |
+| Alert occurrences | 8,127 |
+| Unique alert keys | 911 |
+| `potentialVulnerability` | 47 |
+| `gptAnomaly` | 288 |
+| `gptSecurity` | 34 |
+| AI/security total (`gptAnomaly` + `gptSecurity`) | 322 |
+| License-category alert keys | 57 |
+| Other supply-chain behavior/capability keys | 485 |
+| Severity | 633 low, 278 middle; no high/critical severity values in this export |
+
+All 911 keys currently carry `policy_action=ignore` from `org-policy`; all 911 ledger rows remain `review_status=OPEN`. This is policy suppression, not remediation, false-positive review or a clean scan. The raw report's `healthy=true` is a policy-filtered report result and must not be interpreted as a clean raw scan.
+
+### Before/after key reconciliation
+
+Comparing the old 956-key scan-view ledger with the new 911-key ledger by stable `alert_key` gives **45 removed keys and zero new keys**. The 45 removed keys are attributable to the merged dependency-scope cleanup (PR #40): `polars-runtime-32` 15, `msal` 7, `azure-identity` 5, `azure-core` 5, `polars` 4, `azure-storage-blob` 4, `msal-extensions` 3, `isodate` 1 and `pyroscope-io` 1. They comprised 28 low and 17 middle-severity supply-chain signals. The exact current 911-key ledger is the active review queue; the older 956-key ledger remains immutable historical evidence.
 
 ## Historical dashboard aggregate (not the raw scan count)
 
 The 2026-11-29 dashboard screenshot recorded **8 potential-vulnerability signals, 35 AI-anomaly signals and 10 Python packages**. It did not retain the scan ID, exact report query, time window or policy filter. Do not treat those numbers as a filtered view of the later raw export.
 
-## Raw scan counts
+## Historical raw scan counts — scan `3a1157d0…`, 2026-11-29
 
 | Measure | Export result |
 |---|---:|
@@ -24,11 +49,11 @@ The 2026-11-29 dashboard screenshot recorded **8 potential-vulnerability signals
 | License-category alert keys | 57 |
 | Severity | 661 low, 295 middle; no high/critical severity values in this export |
 
-All 956 alert keys carry `policy_action=ignore` from `org-policy`. That is organization-policy suppression, not remediation, false-positive review or a clean scan.
+All 956 historical alert keys carried `policy_action=ignore` from `org-policy`. That was organization-policy suppression, not remediation, false-positive review or a clean scan.
 
 ## Evidence required for each finding
 
-Use the committed CSV as the review queue and preserve the original stable `alert_key`. The generator rebuilds one row per distinct key from the raw scan-view JSON, aggregating package-record occurrences, manifests and file locations without treating repeated occurrences as separate findings.
+Use the current 911-row `socket-alert-register-2026-11-30.csv` as the active review queue and preserve each original stable `alert_key`. The 956-row `socket-alert-register-2026-11-29.csv` is retained only as the historical pre-trim baseline. The generator rebuilds one row per distinct key from the raw scan-view JSON, aggregating package-record occurrences, manifests and file locations without treating repeated occurrences as separate findings.
 
 | Field | Required evidence |
 |---|---|
@@ -56,7 +81,7 @@ Use the committed CSV as the review queue and preserve the original stable `aler
 
 ## 1.0.0 exit criteria
 
-- 100% of the 956 stable alert keys have an individual package/version/location and a documented disposition, including 47 potential-vulnerability, 332 AI/security, 520 other behavior/capability and 57 license-category IDs. A new scan requires a fresh key-by-key delta review.
+- 100% of the 911 current stable alert keys have an individual package/version/location and a documented disposition, including 47 potential-vulnerability, 322 AI/security, 485 other supply-chain behavior/capability and 57 license-category IDs. The historical 956-key scan remains retained for comparison. A new scan requires a fresh key-by-key delta review.
 - No unresolved critical/high vulnerability, malware or confirmed malicious behavior remains.
 - Any expected SDK behavior or false positive has a source-level explanation tied to the exact locked version and reachable code path.
 - Every remediation has a regression test or a recorded reason why a test is not applicable.
@@ -185,4 +210,4 @@ The separate optional audio lock is a different scope: `numpy` + `soundfile` acc
 The remaining 17 potential-vulnerability IDs in the old export are all PyYAML’s generic unsafe-constructor patterns. Shadow and LiteLLM use SafeLoader-based APIs, and Shadow’s existing regression test rejects Python object-apply tags. This is an evidence-backed call-path disposition, not a deletion of PyYAML or a claim that the package has no unsafe API.
 
 
-The fresh temporary scan `9ee03f2d-2917-439d-a129-820843f7f7a9` (branch `security/minimal-proxy-runtime-trim`) confirms the exact delta: 116 package identities, 911 unique alert IDs and 8,127 alert occurrences, versus 125 / 956 / 8,213 before the trim. A set comparison found 45 IDs removed and **zero new IDs**. All 911 remaining raw entries still have `action: ignore` from the organization policy (633 low, 278 middle). The dashboard's zero-active view and the default warn report are policy-filtered; they must not be interpreted as zero raw findings or remediation.
+The post-trim scan `9ee03f2d-2917-439d-a129-820843f7f7a9` is now the current scan and its 911-key CSV is committed at `socket-alert-register-2026-11-30.csv`. Reconciliation against the historical 956-key register found 45 removed alert IDs and zero new IDs after PR #40. All 911 current rows remain OPEN and carry `action: ignore` from organization policy (633 low, 278 middle). The dashboard's zero-active view, the report's `healthy=true` and the default warn report are policy-filtered; none is evidence that the raw findings have been remediated.
