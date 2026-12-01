@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTER = ROOT / "docs/project/socket-alert-register-2026-11-30.csv"
 SEMVER_REMEDIATION = ROOT / "docs/project/socket-semver-remediation-2026-12-01.csv"
 URLSTRINGS_CROSSWALK = ROOT / "docs/project/socket-urlstrings-dispositions-2026-12-01.csv"
+NETWORK_ENV_CROSSWALK = ROOT / "docs/project/socket-network-env-dispositions-2026-12-01.csv"
+NETWORK_SOURCE_REVIEW = ROOT / "docs/project/socket-network-source-review-2026-12-01.csv"
 
 
 def canonical(name):
@@ -34,6 +36,10 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
             cls.semver_remediations = list(csv.DictReader(handle))
         with URLSTRINGS_CROSSWALK.open(encoding="utf-8", newline="") as handle:
             cls.urlstrings = list(csv.DictReader(handle))
+        with NETWORK_ENV_CROSSWALK.open(encoding="utf-8", newline="") as handle:
+            cls.network_env = list(csv.DictReader(handle))
+        with NETWORK_SOURCE_REVIEW.open(encoding="utf-8", newline="") as handle:
+            cls.network_source_review = list(csv.DictReader(handle))
         cls.core = read_lock(ROOT / "requirements.lock")
         cls.audio = read_lock(ROOT / "requirements-audio.lock")
         package_lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
@@ -150,6 +156,40 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
             self.assertEqual(row["disposition"], "url_strings_present; source context unavailable; no runtime network conclusion")
             self.assertTrue(row["url_values_sha256"].strip())
             self.assertTrue(row["next_evidence_action"].strip())
+
+    def test_network_and_environment_indicators_have_exact_key_crosswalks(self):
+        source = {row["alert_key"]: row for row in self.rows if row["alert_type"] in {"networkAccess", "envVars"}}
+        mapped = {row["alert_key"]: row for row in self.network_env}
+        self.assertEqual(len(source), 78)
+        self.assertEqual(len(mapped), 78)
+        self.assertEqual(set(mapped), set(source))
+        for alert_type, total, with_paths in (("networkAccess", 54, 17), ("envVars", 24, 11)):
+            group = [row for row in self.network_env if row["alert_type"] == alert_type]
+            self.assertEqual(len(group), total)
+            self.assertEqual(sum(bool(row["file_locations"].strip()) for row in group), with_paths)
+            self.assertTrue(all(row["raw_alert_status"] == "OPEN" for row in group))
+            self.assertTrue(all(row["source_review_status"] == "not_source_reviewed_from_export_alone" for row in group))
+            self.assertTrue(all(row["disposition"] == "capability_indicator_only; no runtime or exfiltration conclusion" for row in group))
+        self.assertEqual({row["explicit_env_var_names"] for row in self.network_env if row["explicit_env_var_names"]}, {"ACCESSIBLE", "CI"})
+
+    def test_all_17_network_source_locations_have_cautious_versioned_source_notes(self):
+        source = {row["alert_key"]: row for row in self.rows if row["alert_type"] == "networkAccess" and row["file_locations"].strip()}
+        mapped = {row["alert_key"]: row for row in self.network_source_review}
+        self.assertEqual(len(source), 17)
+        self.assertEqual(len(mapped), 17)
+        self.assertEqual(set(mapped), set(source))
+        self.assertEqual({row["package"] for row in self.network_source_review}, {
+            "backports-zstd", "boto3", "cryptography", "fastapi", "filelock", "granian", "idna",
+            "markdown-it-py", "mcp", "multidict", "opentelemetry-api", "orjson", "prompt-toolkit",
+            "pydantic", "tiktoken", "tzlocal", "wcwidth",
+        })
+        for key, row in mapped.items():
+            self.assertEqual(row["file_locations"], source[key]["file_locations"])
+            self.assertEqual(row["raw_alert_status"], "OPEN")
+            self.assertEqual(row["disposition"], "preliminary_source_context_only; raw finding remains open")
+            self.assertTrue(row["residual_or_evidence_gap"].strip())
+            self.assertTrue(row["upstream_observation"].strip())
+        self.assertEqual(sum(row["source_check_level"] == "line_range_mismatch" for row in mapped.values()), 5)
 
     def test_shell_access_locations_are_explicitly_preserved_for_review(self):
         rows = [row for row in self.rows if row["alert_type"] == "shellAccess"]
