@@ -11,6 +11,7 @@ SEMVER_REMEDIATION = ROOT / "docs/project/socket-semver-remediation-2026-12-01.c
 URLSTRINGS_CROSSWALK = ROOT / "docs/project/socket-urlstrings-dispositions-2026-12-01.csv"
 NETWORK_ENV_CROSSWALK = ROOT / "docs/project/socket-network-env-dispositions-2026-12-01.csv"
 NETWORK_SOURCE_REVIEW = ROOT / "docs/project/socket-network-source-review-2026-12-01.csv"
+DID_YOU_MEAN_CROSSWALK = ROOT / "docs/project/socket-gpt-did-you-mean-dispositions-2026-12-01.csv"
 
 
 def canonical(name):
@@ -40,6 +41,8 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
             cls.network_env = list(csv.DictReader(handle))
         with NETWORK_SOURCE_REVIEW.open(encoding="utf-8", newline="") as handle:
             cls.network_source_review = list(csv.DictReader(handle))
+        with DID_YOU_MEAN_CROSSWALK.open(encoding="utf-8", newline="") as handle:
+            cls.did_you_mean = list(csv.DictReader(handle))
         cls.core = read_lock(ROOT / "requirements.lock")
         cls.audio = read_lock(ROOT / "requirements-audio.lock")
         package_lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
@@ -190,6 +193,29 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
             self.assertTrue(row["residual_or_evidence_gap"].strip())
             self.assertTrue(row["upstream_observation"].strip())
         self.assertEqual(sum(row["source_check_level"] == "line_range_mismatch" for row in mapped.values()), 5)
+
+    def test_all_five_gpt_did_you_mean_keys_map_to_exact_parent_dependencies(self):
+        source = {row["alert_key"]: row for row in self.rows if row["alert_type"] == "gptDidYouMean"}
+        mapped = {row["alert_key"]: row for row in self.did_you_mean}
+        self.assertEqual(len(source), 5)
+        self.assertEqual(set(mapped), set(source))
+        self.assertEqual(len([row for row in self.did_you_mean if row["package"] == "httpcore2"]), 2)
+        self.assertEqual({row["package"] for row in self.did_you_mean}, {"fast-string-width", "fast-wrap-ansi", "httpcore2", "httpx2-jsfetch"})
+        for key, row in mapped.items():
+            self.assertEqual(row["raw_alert_status"], "OPEN")
+            self.assertEqual(row["review_status"], "OPEN")
+            self.assertEqual(source[key]["version"], row["version"])
+            self.assertEqual(source[key]["package"], row["package"])
+            self.assertTrue("similarity signal remains open" in row["disposition"])
+            self.assertTrue(row["dependency_path"].strip())
+            self.assertTrue(row["evidence_gap"].strip())
+        jsfetch = next(row for row in self.did_you_mean if row["package"] == "httpx2-jsfetch")
+        self.assertIn("sys_platform == emscripten", jsfetch["dependency_path"])
+        self.assertIn("not installed on supported Linux, macOS or Windows", jsfetch["pinned_parent_evidence"])
+        for row in self.did_you_mean:
+            if row["package"] in {"fast-string-width", "fast-wrap-ansi"}:
+                self.assertIn("@clack/prompts@1.9.0", row["dependency_path"])
+                self.assertIn("@clack/core@1.6.0", row["dependency_path"])
 
     def test_shell_access_locations_are_explicitly_preserved_for_review(self):
         rows = [row for row in self.rows if row["alert_type"] == "shellAccess"]
