@@ -20,7 +20,7 @@ Para clientes OpenAI-compatible, use a Base URL terminada em /v1. Para clientes 
 
 Use a LITELLM_MASTER_KEY gerada no arquivo privado .env. Ela é a chave administrativa do gateway local, não uma chave de provedor upstream.
 
-A configuração suportada é individual e fica vinculada ao loopback. Não exponha o serviço a outras máquinas ou à internet usando a chave mestra. **O modo multiusuário ainda não é suportado:** não configure `DATABASE_URL`/`database_url`, grupos de acesso a modelos nem chaves virtuais/escopos de equipe do LiteLLM com banco de dados. O filtro de grupos da versão fixada do LiteLLM não falha fechado quando nenhum grupo corresponde. O Shadow bloqueia essas opções até que uma correção upstream seja verificada e existam testes específicos de autorização.
+A configuração suportada é individual e fica vinculada ao loopback. Não exponha o serviço a outras máquinas ou à internet usando a chave mestra. **O modo multiusuário ainda não é suportado:** não configure `DATABASE_URL`/`database_url`, grupos de acesso a modelos nem chaves virtuais/escopos de equipe do LiteLLM com banco de dados. O filtro de grupos da versão fixada do LiteLLM não falha fechado quando nenhum grupo corresponde. Além disso, `general_settings.custom_auth` substitui o callback normal de autenticação por chave da API e pode ignorar verificações comuns. O Shadow bloqueia a autorização com banco de dados, grupos de acesso não vazios e callbacks de autenticação personalizados até que uma correção upstream seja verificada e existam testes específicos de autorização.
 
 ## Aliases de modelos
 

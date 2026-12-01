@@ -20,7 +20,7 @@ For OpenAI-compatible clients, use the base URL ending in /v1. For Anthropic cli
 
 Use the LITELLM_MASTER_KEY generated in the private .env file. This is the local gateway's administrative key, not an upstream provider key.
 
-The supported setup is single-user and bound to loopback. Do not expose it to other machines or the internet using the master key. **Multi-user mode is currently unsupported:** do not configure `DATABASE_URL`/`database_url`, model access groups, or database-backed virtual keys/team scopes. The pinned LiteLLM access-group filter is not fail-closed when no group matches. Shadow blocks these settings until an upstream fix is verified and dedicated authorization tests exist.
+The supported setup is single-user and bound to loopback. Do not expose it to other machines or the internet using the master key. **Multi-user mode is currently unsupported:** do not configure `DATABASE_URL`/`database_url`, model access groups, or database-backed virtual keys/team scopes. The pinned LiteLLM access-group filter is not fail-closed when no group matches. Also, `general_settings.custom_auth` replaces LiteLLM’s normal API-key authentication callback and can bypass its common checks. Shadow blocks database authorization, non-empty access groups and custom-auth callbacks until an upstream fix is verified and dedicated authorization tests exist.
 
 ## Model aliases
 

@@ -290,6 +290,7 @@ router_settings:
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
         self.assertNotIn("database_url", config.get("general_settings", {}))
         self.assertNotIn("DATABASE_URL", config.get("general_settings", {}))
+        self.assertNotIn("custom_auth", config.get("general_settings", {}))
         for deployment in config["model_list"]:
             self.assertNotIn("access_groups", deployment.get("model_info", {}))
             self.assertNotIn("team_id", deployment.get("model_info", {}))
@@ -302,6 +303,23 @@ router_settings:
         self.assertIsNotNone(reason)
         self.assertIn("model_info.access_groups", reason)
         self.assertIn("não falha fechado", reason)
+
+    def test_runtime_guard_rejects_custom_auth_callback_without_echoing_path(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        callback = "litellm.proxy.example_config_yaml.custom_auth.user_api_key_auth"
+        config["general_settings"]["custom_auth"] = callback
+        reason = shadow.unsupported_authorization_config(config, {})
+        self.assertIsNotNone(reason)
+        self.assertIn("general_settings.custom_auth", reason)
+        self.assertIn("user_api_key_auth", reason)
+        self.assertNotIn(callback, reason)
+
+    def test_runtime_guard_rejects_empty_custom_auth_value_like_litellm(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["general_settings"]["custom_auth"] = ""
+        reason = shadow.unsupported_authorization_config(config, {})
+        self.assertIsNotNone(reason)
+        self.assertIn("general_settings.custom_auth", reason)
 
     def test_runtime_guard_rejects_database_url_from_environment_without_leaking_it(self):
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
@@ -349,6 +367,24 @@ router_settings:
             self.assertEqual(result, 2)
             launch.assert_not_called()
             self.assertIn("Configuração não suportada", output.getvalue())
+
+    def test_start_refuses_custom_auth_callback_before_launching_litellm(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "config").mkdir()
+            config_path = root / "config" / "shadow.yaml"
+            config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+            config["general_settings"]["custom_auth"] = "litellm.proxy.example_config_yaml.custom_auth.user_api_key_auth"
+            config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+            env_path = root / ".env"
+            env_path.write_text("LITELLM_MASTER_KEY=local-secret\n", encoding="utf-8")
+            output = io.StringIO()
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "LOCAL_CONFIG", config_path), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "litellm_bin", return_value=root / ".venv" / "bin" / "litellm"), patch.object(shadow, "private_path_exists", return_value=True), patch.object(shadow.subprocess, "call") as launch, contextlib.redirect_stdout(output):
+                result = shadow.start(type("Args", (), {"port": 4000})())
+            self.assertEqual(result, 2)
+            launch.assert_not_called()
+            self.assertIn("general_settings.custom_auth", output.getvalue())
+            self.assertNotIn("litellm.proxy.example_config_yaml", output.getvalue())
 
     def test_start_refuses_database_url_from_private_env_before_launching_litellm(self):
         with tempfile.TemporaryDirectory() as directory:

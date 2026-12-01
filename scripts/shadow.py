@@ -655,12 +655,14 @@ def refresh(_):
 
 
 def unsupported_authorization_config(config, environment):
-    """Return a safe explanation when unsupported DB/group authorization is enabled.
+    """Return a safe explanation when unsupported authorization is configured.
 
     LiteLLM's pinned router-core access-group filter currently returns the original
     deployment list when a scoped key's allowed groups have an empty intersection
-    with a model's configured groups. Shadow therefore does not support either
-    database-backed virtual-key/team authorization or model_info.access_groups yet.
+    with a model's configured groups. A custom_auth callback also replaces the
+    normal user_api_key_auth path. Shadow therefore supports only its built-in,
+    single-user master-key authentication until dedicated authorization E2E coverage
+    and a reviewed shared-authentication design exist.
     """
     general_settings = config.get("general_settings", {}) if isinstance(config, dict) else {}
     if not isinstance(general_settings, dict):
@@ -671,6 +673,7 @@ def unsupported_authorization_config(config, environment):
         or general_settings.get("DATABASE_URL")
         or (environment or {}).get("DATABASE_URL")
     )
+    custom_auth_configured = general_settings.get("custom_auth") is not None
     access_groups_configured = False
     model_list = config.get("model_list", []) if isinstance(config, dict) else []
     if isinstance(model_list, list):
@@ -682,16 +685,18 @@ def unsupported_authorization_config(config, environment):
                 access_groups_configured = True
                 break
 
-    if database_configured or access_groups_configured:
+    if database_configured or access_groups_configured or custom_auth_configured:
         return (
-            "O Shadow ainda não oferece suporte a DATABASE_URL/database_url nem a "
-            "model_info.access_groups não vazio. O filtro de grupos da versão "
+            "O Shadow suporta somente a autenticação local padrão por chave mestra. "
+            "Não configure DATABASE_URL/database_url, model_info.access_groups não "
+            "vazio nem general_settings.custom_auth. O filtro de grupos da versão "
             "fixada do LiteLLM não falha fechado quando nenhum grupo configurado "
-            "corresponde; por isso, chaves virtuais com banco e escopos de equipe "
-            "permanecem desativados até uma correção upstream ser verificada e o "
+            "corresponde, e custom_auth substitui o fluxo padrão user_api_key_auth, "
+            "podendo ignorar as verificações normais de autenticação. Essas opções "
+            "permanecem bloqueadas até uma correção upstream ser verificada e o "
             "Shadow incluir testes específicos de autorização. Remova a URL do "
-            "banco e as entradas access_groups; mantenha o gateway no modo local "
-            "com chave mestra."
+            "banco, as entradas access_groups e o callback custom_auth; mantenha "
+            "o gateway no modo local com chave mestra."
         )
     return None
 
