@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REGISTER = ROOT / "docs/project/socket-alert-register-2026-11-30.csv"
 SEMVER_REMEDIATION = ROOT / "docs/project/socket-semver-remediation-2026-12-01.csv"
+URLSTRINGS_CROSSWALK = ROOT / "docs/project/socket-urlstrings-dispositions-2026-12-01.csv"
 
 
 def canonical(name):
@@ -31,6 +32,8 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
         cls.rows = [row for row in rows if row["alert_type"] not in ("potentialVulnerability", "gptAnomaly", "gptSecurity") and "license" not in row["alert_type"].lower() and "license" not in row["category"].lower()]
         with SEMVER_REMEDIATION.open(encoding="utf-8", newline="") as handle:
             cls.semver_remediations = list(csv.DictReader(handle))
+        with URLSTRINGS_CROSSWALK.open(encoding="utf-8", newline="") as handle:
+            cls.urlstrings = list(csv.DictReader(handle))
         cls.core = read_lock(ROOT / "requirements.lock")
         cls.audio = read_lock(ROOT / "requirements-audio.lock")
         package_lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
@@ -125,6 +128,28 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
         url_rows = [row for row in self.rows if row["alert_type"] == "urlStrings"]
         self.assertEqual(len(url_rows), 177)
         self.assertTrue(all(row["review_status"] == "OPEN" for row in url_rows))
+
+    def test_urlstrings_crosswalk_maps_every_key_without_inferring_network_execution(self):
+        source = {row["alert_key"]: row for row in self.rows if row["alert_type"] == "urlStrings"}
+        mapped = {row["alert_key"]: row for row in self.urlstrings}
+        self.assertEqual(len(source), 177)
+        self.assertEqual(len(mapped), 177)
+        self.assertEqual(set(mapped), set(source))
+        self.assertEqual(sum(int(row["url_value_count"]) for row in self.urlstrings), 8829)
+        scheme_totals = {"https": 0, "http": 0, "ftp": 0}
+        for row in self.urlstrings:
+            for item in row["scheme_counts"].split("; "):
+                scheme, separator, value = item.partition("=")
+                if separator and scheme in scheme_totals:
+                    scheme_totals[scheme] += int(value)
+        self.assertEqual(scheme_totals, {"https": 7681, "http": 1134, "ftp": 14})
+        for key, row in mapped.items():
+            self.assertEqual(row["source_location_status"], "no_file_locations_in_socket_export")
+            self.assertEqual(row["raw_alert_status"], "OPEN")
+            self.assertEqual(source[key]["review_status"], "OPEN")
+            self.assertEqual(row["disposition"], "url_strings_present; source context unavailable; no runtime network conclusion")
+            self.assertTrue(row["url_values_sha256"].strip())
+            self.assertTrue(row["next_evidence_action"].strip())
 
     def test_shell_access_locations_are_explicitly_preserved_for_review(self):
         rows = [row for row in self.rows if row["alert_type"] == "shellAccess"]
