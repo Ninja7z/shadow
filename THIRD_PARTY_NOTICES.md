@@ -1,13 +1,13 @@
 # Third-party dependency notices
 
-Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by the Python core/audio locks and the npm dependency tree. It is a compliance aid, not legal advice or a substitute for reviewing each upstream license and the exact artifacts distributed in a product.
+Inventory snapshot: 2026-11-30. This file describes the exact versions pinned by the Python core/audio locks and the npm dependency tree. It is a compliance aid, not legal advice or a substitute for reviewing each upstream license and the exact artifacts distributed in a product.
 
 ## Scope and method
 
-- Python lock: 116 pinned distributions in requirements.lock. All 116 package/version records were checked against the corresponding PyPI JSON metadata. The 112 distributions installed in the Linux runtime matched their locked versions; four additional lock entries are platform/marker variants not installed in this Linux environment. Optional audio adds 5 pinned distributions in requirements-audio.lock; three of those entries overlap the core lock.
+- Python lock: 107 pinned distributions in requirements.lock. All 107 package/version records were checked against the corresponding PyPI JSON metadata. The 103 distributions installed in the Linux runtime matched their locked versions; four additional lock entries are platform/marker variants not installed in this Linux environment. Optional audio adds 5 pinned distributions in requirements-audio.lock; three of those entries overlap the core lock.
 - Where PyPI supplied License-Expression, it is reproduced as the SPDX expression. Otherwise, the table uses the upstream License field or OSI classifier where available, clearly marked as metadata rather than a normalized SPDX expression. Incomplete metadata should be checked against the license files in the exact wheel.
 - The Python packages are installed separately from PyPI by uv using requirements.lock. The npm package includes this notice inventory and both hash-lock files, not a prebuilt Python environment. The installed wheels retain their own license and notice files under their respective .dist-info directories.
-- The lock excludes litellm-enterprise, litellm-proxy-extras, psycopg, psycopg-binary and RestrictedPython. Those names may be present in older installations, but are not dependencies in this locked runtime.
+- The core lock also excludes optional Azure identity/blob-storage, Polars reporting/export and Pyroscope profiling integrations, which are not enabled by Shadow's current configuration. The lock excludes litellm-enterprise, litellm-proxy-extras, psycopg, psycopg-binary and RestrictedPython. Those names may be present in older installations, but are not dependencies in this locked runtime.
 
 ## Python runtime packages
 
@@ -21,9 +21,6 @@ Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by
 | anyio | 4.16.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/anyio/4.16.0/) |
 | apscheduler | 3.11.3 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/apscheduler/3.11.3/) |
 | attrs | 26.1.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/attrs/26.1.0/) |
-| azure-core | 1.41.0 | MIT (installed wheel LICENSE) | [PyPI](https://pypi.org/project/azure-core/1.41.0/) |
-| azure-identity | 1.27.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/azure-identity/1.27.0/) |
-| azure-storage-blob | 12.31.1 | MIT License (PyPI License field) | [PyPI](https://pypi.org/project/azure-storage-blob/12.31.1/) |
 | backoff | 2.2.1 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/backoff/2.2.1/) |
 | backports-zstd | 1.8.0 | PSF-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/backports-zstd/1.8.0/) |
 | boto3 | 1.44.11 | Apache-2.0 (PyPI License field) | [PyPI](https://pypi.org/project/boto3/1.44.11/) |
@@ -61,7 +58,6 @@ Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by
 | idna | 3.20 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/idna/3.20/) |
 | importlib-metadata | 8.9.0 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/importlib-metadata/8.9.0/) |
 | inquirerpy | 0.3.4 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/inquirerpy/0.3.4/) |
-| isodate | 0.7.2 | BSD (PyPI OSI classifier; included wheel LICENSE) | [PyPI](https://pypi.org/project/isodate/0.7.2/) |
 | jinja2 | 3.1.6 | BSD License (PyPI classifier; not SPDX-normalized) | [PyPI](https://pypi.org/project/jinja2/3.1.6/) |
 | jiter | 0.19.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/jiter/0.19.0/) |
 | jmespath | 1.1.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/jmespath/1.1.0/) |
@@ -74,8 +70,6 @@ Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by
 | mcp | 2.3.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/mcp/2.3.0/) |
 | mcp-types | 2.3.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/mcp-types/2.3.0/) |
 | mdurl | 0.1.2 | MIT License (PyPI classifier; not SPDX-normalized) | [PyPI](https://pypi.org/project/mdurl/0.1.2/) |
-| msal | 1.39.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/msal/1.39.0/) |
-| msal-extensions | 1.3.1 | MIT License (PyPI License field) | [PyPI](https://pypi.org/project/msal-extensions/1.3.1/) |
 | multidict | 7.2.1 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/multidict/7.2.1/) |
 | oauthlib | 4.0.1 | BSD-3-Clause (PyPI License field) | [PyPI](https://pypi.org/project/oauthlib/4.0.1/) |
 | openai | 3.59.0 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/openai/3.59.0/) |
@@ -83,8 +77,6 @@ Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by
 | orjson | 3.13.0 | MPL-2.0 AND (Apache-2.0 OR MIT) (SPDX expression) | [PyPI](https://pypi.org/project/orjson/3.13.0/) |
 | packaging | 26.4 | Apache-2.0 OR BSD-2-Clause (SPDX expression) | [PyPI](https://pypi.org/project/packaging/26.4/) |
 | pfzy | 0.3.4 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/pfzy/0.3.4/) |
-| polars | 1.44.2 | MIT (PyPI OSI classifier; included wheel LICENSE) | [PyPI](https://pypi.org/project/polars/1.44.2/) |
-| polars-runtime-32 | 1.44.2 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/polars-runtime-32/1.44.2/) |
 | prompt-toolkit | 3.0.53 | BSD License (PyPI classifier; not SPDX-normalized) | [PyPI](https://pypi.org/project/prompt-toolkit/3.0.53/) |
 | propcache | 0.5.4 | Apache-2.0 (PyPI License field) | [PyPI](https://pypi.org/project/propcache/0.5.4/) |
 | pycparser | 3.12 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/pycparser/3.12/) |
@@ -94,7 +86,6 @@ Inventory snapshot: 2026-11-28. This file describes the exact versions pinned by
 | pygments | 2.21.0 | BSD-2-Clause (SPDX expression) | [PyPI](https://pypi.org/project/pygments/2.21.0/) |
 | pyjwt | 2.15.1 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/pyjwt/2.15.1/) |
 | pynacl | 1.6.2 | Apache-2.0 (PyPI License field) | [PyPI](https://pypi.org/project/pynacl/1.6.2/) |
-| pyroscope-io | 0.8.16 | Apache 2.0 (PyPI License field) | [PyPI](https://pypi.org/project/pyroscope-io/0.8.16/) |
 | python-dateutil | 2.9.0.post0 | Dual License (PyPI License field) | [PyPI](https://pypi.org/project/python-dateutil/2.9.0.post0/) |
 | python-dotenv | 1.2.4 | BSD-3-Clause (PyPI License field) | [PyPI](https://pypi.org/project/python-dotenv/1.2.4/) |
 | python-multipart | 0.0.34 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/python-multipart/0.0.34/) |
