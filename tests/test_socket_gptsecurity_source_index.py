@@ -35,6 +35,12 @@ class SocketGptSecuritySourceIndexTests(unittest.TestCase):
             for item in row["installed_source_sha256"].split("; ") if row["installed_source_sha256"] else []:
                 self.assertRegex(item, r"sha256=[0-9a-f]{64}$", row["alert_key"])
 
+    def test_latest_export_has_raw_scan_provenance(self):
+        self.assertTrue(all(row["raw_scan_file"] == "shadow-socket-scan-9ee03f2d.json" for row in self.rows))
+        hashes = {row["raw_scan_sha256"] for row in self.rows}
+        self.assertEqual(len(hashes), 1)
+        self.assertRegex(next(iter(hashes)), r"^[0-9a-f]{64}$")
+
     def test_latest_export_is_joined_to_the_prior_per_key_source_review(self):
         prior_path = ROOT / "docs/project/socket-gpt-security-dispositions-2026-11-30.csv"
         with prior_path.open(encoding="utf-8", newline="") as handle:

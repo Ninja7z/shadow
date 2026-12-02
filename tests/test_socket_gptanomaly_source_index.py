@@ -30,6 +30,9 @@ class SocketGptAnomalySourceIndexTests(unittest.TestCase):
     def test_index_preserves_source_evidence_and_open_status(self):
         self.assertGreaterEqual(sum(int(row["raw_occurrence_count"]) for row in self.rows), len(self.rows))
         self.assertTrue(any(row["props_keys"].strip() for row in self.rows))
+        self.assertTrue(all(row["raw_scan_file"] == "shadow-socket-scan-9ee03f2d.json" for row in self.rows))
+        self.assertEqual(len({row["raw_scan_sha256"] for row in self.rows}), 1)
+        self.assertRegex(self.rows[0]["raw_scan_sha256"], r"^[0-9a-f]{64}$")
         action_sources = {source for row in self.rows for source in row["action_source_types"].split(";") if source}
         self.assertIn("org-policy", action_sources)
         for row in self.rows:
