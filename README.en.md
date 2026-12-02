@@ -348,7 +348,8 @@ The basic gateway setup does not automatically authorize external accounts. See 
 - Do not share `.env`, `config/shadow.yaml`, `config/providers.local.yaml`, OAuth tokens or session files.
 - Never put upstream provider keys in agent settings.
 - Remote providers receive the requests routed to them. Review privacy and retention policies before sending sensitive data.
-- For multiple users or devices, configure LiteLLM virtual-key authentication, budgets, limits, TLS and private networking before sharing the service.
+- Shadow is intentionally a local, single-user gateway. Do not configure `DATABASE_URL`, `model_info.access_groups`, database-backed LiteLLM virtual/team keys, or `general_settings.custom_auth`; the validator rejects these unsupported modes.
+- Request bodies are capped at 32 MiB. The gateway processes at most 8 requests concurrently; new requests wait up to 5 seconds for a slot and receive 503 if capacity remains busy. `multipart/form-data` file uploads and compressed request bodies are rejected before reaching LiteLLM parsers. Chat Completions, Responses and Anthropic Messages use JSON; SSE responses continue to stream.
 
 ### What “free” means here
 
@@ -400,6 +401,7 @@ Unit tests use local fixtures and do not call external providers.
 | `docs/releasing.md` | Safe release process through GitHub Actions OIDC and npm staging. |
 | `docs/pt-BR/publicacao.md` | Processo de publicação OIDC e staging em português. |
 | `scripts/shadow.py` | Setup, onboarding, provider registration, refresh, validation and start. |
+| `scripts/shadow_litellm.py`, `scripts/shadow_asgi.py`, `scripts/shadow_request_policy.py` | Gateway runner and local ASGI request boundary. |
 | `config/shadow.example.yaml` | Local-first starter configuration. |
 | `config/providers.catalog.yaml` | Public catalog of optional providers. |
 | `config/shadow.runtime.example.yaml` | Sanitized LiteLLM configuration example. |

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import importlib.metadata
+import http.client
 import json
 import os
+import sys
 from pathlib import Path
-import shutil
 import socket
 import subprocess
 import tempfile
@@ -170,9 +171,11 @@ class ProviderProtocolEndToEndTests(unittest.TestCase):
             "Run this test inside the repository's exact hash-locked Python environment.",
         )
 
-        executable = os.environ.get("SHADOW_LITELLM_EXECUTABLE") or shutil.which("litellm")
-        self.assertTrue(executable, "LiteLLM CLI was not found on PATH.")
-        self.litellm_executable = str(Path(executable).resolve())
+        self.shadow_python = os.environ.get("SHADOW_PYTHON") or sys.executable
+        default_runner = Path(__file__).resolve().parents[1] / "scripts" / "shadow_litellm.py"
+        self.shadow_runner = str(Path(os.environ.get("SHADOW_LITELLM_RUNNER", default_runner)).resolve())
+        self.assertTrue(Path(self.shadow_python).is_file(), "Shadow Python runtime was not found.")
+        self.assertTrue(Path(self.shadow_runner).is_file(), "Shadow's ASGI LiteLLM runner was not found.")
         self.temp = tempfile.TemporaryDirectory(prefix="shadow-provider-protocol-e2e-")
         self.root = Path(self.temp.name)
         (self.root / "home").mkdir(mode=0o700)
@@ -239,7 +242,7 @@ class ProviderProtocolEndToEndTests(unittest.TestCase):
             if key in os.environ:
                 child_env[key] = os.environ[key]
         self.gateway_process = subprocess.Popen(
-            [self.litellm_executable, "--config", str(config_path), "--host", "127.0.0.1", "--port", str(self.gateway_port)],
+            [self.shadow_python, self.shadow_runner, "--config", str(config_path), "--host", "127.0.0.1", "--port", str(self.gateway_port)],
             cwd=self.root,
             env=child_env,
             stdout=self.gateway_log,
@@ -325,6 +328,40 @@ class ProviderProtocolEndToEndTests(unittest.TestCase):
             },
             {"x-api-key": GATEWAY_MASTER_KEY, "anthropic-version": "2023-06-01"},
         )
+
+    def test_request_boundary_rejects_multipart_and_oversized_json_before_litellm(self) -> None:
+        multipart = Request(
+            self.gateway_base + "/v1/files",
+            data=b"",
+            headers={
+                "Content-Type": "multipart/form-data; boundary=shadow-test",
+                "Authorization": f"Bearer {GATEWAY_MASTER_KEY}",
+            },
+            method="POST",
+        )
+        try:
+            with self.http.open(multipart, timeout=10) as response:
+                status = response.status
+                body = response.read().decode("utf-8", errors="replace")
+        except HTTPError as error:
+            status = error.code
+            body = error.read().decode("utf-8", errors="replace")
+        self.assertEqual(status, 415, body)
+        self.assertIn("multipart_not_supported", body)
+
+        connection = http.client.HTTPConnection("127.0.0.1", self.gateway_port, timeout=10)
+        try:
+            connection.putrequest("POST", "/v1/chat/completions")
+            connection.putheader("Content-Type", "application/json")
+            connection.putheader("Authorization", f"Bearer {GATEWAY_MASTER_KEY}")
+            connection.putheader("Content-Length", str(32 * 1024 * 1024 + 1))
+            connection.endheaders()
+            response = connection.getresponse()
+            body = response.read().decode("utf-8", errors="replace")
+            self.assertEqual(response.status, 413, body)
+            self.assertIn("32 MiB", body)
+        finally:
+            connection.close()
 
     def test_openai_and_anthropic_protocols_bridge_to_both_upstream_adapters(self) -> None:
         cases = [

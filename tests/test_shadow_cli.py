@@ -552,6 +552,10 @@ router_settings:
             self.assertNotIn("BOTOCORE_EXPERIMENTAL__PLUGINS", child_env)
             self.assertEqual(child_env["HF_HUB_DISABLE_XET"], "1")
             self.assertIn("LITELLM_MASTER_KEY", child_env)
+            command = launch.call_args.args[0]
+            self.assertEqual(command[0], str(shadow.pybin()))
+            self.assertEqual(command[1], str(shadow.SHADOW_LITELLM_RUNNER))
+            self.assertEqual(command[2:4], ["--config", str(config_path)])
 
     def test_start_refuses_database_url_from_private_env_before_launching_litellm(self):
         with tempfile.TemporaryDirectory() as directory:

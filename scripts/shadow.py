@@ -25,6 +25,7 @@ LOCAL_CONFIG = ROOT / "config" / "shadow.yaml"
 STARTER = ROOT / "config" / "shadow.example.yaml"
 CATALOG = ROOT / "config" / "providers.catalog.yaml"
 LOCAL_PROVIDERS = ROOT / "config" / "providers.local.yaml"
+SHADOW_LITELLM_RUNNER = ROOT / "scripts" / "shadow_litellm.py"
 VENV = ROOT / ".venv"
 WINDOWS = os.name == "nt"
 
@@ -880,11 +881,13 @@ def start(args):
         return 2
     if not private_path_exists(litellm_bin()):
         raise ValueError("LiteLLM executable is missing or uses an unsafe managed path.")
+    if not private_path_exists(SHADOW_LITELLM_RUNNER):
+        raise ValueError("Shadow's ASGI security runner is missing or uses an unsafe managed path.")
     if not values.get("LITELLM_MASTER_KEY"):
         print("Chave local ausente. Execute setup.")
         return 2
     ensure_litellm_ui_disabled(env)
-    cmd = [str(litellm_bin()), "--config", str(LOCAL_CONFIG), "--host", "127.0.0.1", "--port", str(args.port)]
+    cmd = [str(pybin()), str(SHADOW_LITELLM_RUNNER), "--config", str(LOCAL_CONFIG), "--host", "127.0.0.1", "--port", str(args.port)]
     print(f"Shadow API em http://127.0.0.1:{args.port}; Ctrl+C encerra.")
     return subprocess.call(cmd, cwd=ROOT, env=env)
 

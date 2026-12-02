@@ -56,7 +56,10 @@
     "docs/releasing.md",
     "docs/pt-BR/publicacao.md",
     "docs/releases-*.md",
-    "docs/pt-BR/releases-*.md"
+    "docs/pt-BR/releases-*.md",
+    "scripts/shadow_litellm.py",
+    "scripts/shadow_asgi.py",
+    "scripts/shadow_request_policy.py"
   ],
   "scripts": {
     "test": "node --test tests/npm-cli.test.js",

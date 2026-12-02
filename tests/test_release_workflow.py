@@ -27,6 +27,21 @@ class ReleaseWorkflowTests(unittest.TestCase):
         package = json.loads(PACKAGE.read_text(encoding="utf-8"))
         self.assertIn("CHANGELOG.md", package["files"])
 
+    def test_asgi_security_runner_modules_are_in_the_npm_package(self):
+        package = json.loads(PACKAGE.read_text(encoding="utf-8"))
+        for path in (
+            "scripts/shadow_litellm.py",
+            "scripts/shadow_asgi.py",
+            "scripts/shadow_request_policy.py",
+        ):
+            self.assertIn(path, package["files"])
+
+    def test_release_gate_runs_provider_protocols_through_shadow_security_runner(self):
+        workflow = (ROOT / ".github" / "workflows" / "release-gates.yml").read_text(encoding="utf-8")
+        self.assertIn("SHADOW_PYTHON:", workflow)
+        self.assertIn("SHADOW_LITELLM_RUNNER: scripts/shadow_litellm.py", workflow)
+        self.assertNotIn("SHADOW_LITELLM_EXECUTABLE:", workflow)
+
     def test_stage_only_workflow_keeps_manual_approval_boundary(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("npm stage publish", workflow)

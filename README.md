@@ -348,7 +348,8 @@ A instalação básica do gateway não autoriza contas externas automaticamente.
 - Não compartilhe `.env`, `config/shadow.yaml`, `config/providers.local.yaml`, tokens OAuth ou arquivos de sessão.
 - Nunca coloque chaves upstream nas configurações dos agentes.
 - Provedores remotos recebem as requisições encaminhadas. Confira políticas de retenção e privacidade antes de enviar dados sensíveis.
-- O modo multiusuário ou compartilhado ainda não é suportado. Não configure `DATABASE_URL`, `model_info.access_groups` nem chaves virtuais/escopos de equipe LiteLLM com banco de dados. O filtro de grupos da versão fixada do LiteLLM não falha fechado quando nenhum grupo corresponde. `general_settings.custom_auth` também substitui a autenticação padrão por chave e pode ignorar verificações comuns. O Shadow bloqueia essas opções até uma correção upstream e testes específicos de autorização.
+- O Shadow é intencionalmente local e de usuário único. Não configure `DATABASE_URL`, `model_info.access_groups`, chaves virtuais/escopos de equipe LiteLLM com banco de dados nem `general_settings.custom_auth`; essas opções são bloqueadas pelo validador.
+- A API aceita corpos de requisição de até 32 MiB. O gateway processa no máximo 8 requisições simultâneas; novas requisições aguardam até 5 segundos por uma vaga e recebem 503 se a capacidade continuar ocupada. `multipart/form-data` (uploads de arquivos) e corpos comprimidos são rejeitados antes de chegar aos parsers do LiteLLM. Chat Completions, Responses e Anthropic Messages usam JSON; respostas SSE continuam transmitidas em streaming.
 
 ### O que “grátis” significa aqui
 
@@ -400,6 +401,7 @@ Os testes unitários usam fixtures locais e não chamam provedores externos.
 | `docs/releasing.md` | Processo seguro de release via GitHub Actions OIDC e npm staging. |
 | `docs/pt-BR/publicacao.md` | Processo de publicação OIDC e staging em português. |
 | `scripts/shadow.py` | Setup, onboarding, cadastro de provedores, refresh, validação e start. |
+| `scripts/shadow_litellm.py`, `scripts/shadow_asgi.py`, `scripts/shadow_request_policy.py` | Runner e limite ASGI local de requisições do Gateway. |
 | `config/shadow.example.yaml` | Configuração local-first de referência. |
 | `config/providers.catalog.yaml` | Catálogo público de provedores opcionais. |
 | `config/shadow.runtime.example.yaml` | Exemplo sanitizado de configuração LiteLLM. |

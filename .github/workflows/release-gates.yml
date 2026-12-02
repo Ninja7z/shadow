@@ -78,7 +78,7 @@ jobs:
 
       - name: Compile and test Python runtime
         run: |
-          "$RUNNER_TEMP/shadow-release-venv/bin/python" -m py_compile scripts/shadow.py scripts/smoke_test.py scripts/validate_config.py scripts/validate_provider_catalog.py scripts/validate_third_party_notices.py tests/test_shadow_cli.py tests/test_smoke_test.py tests/test_third_party_notices.py
+          "$RUNNER_TEMP/shadow-release-venv/bin/python" -m py_compile scripts/shadow.py scripts/shadow_litellm.py scripts/shadow_asgi.py scripts/shadow_request_policy.py scripts/smoke_test.py scripts/validate_config.py scripts/validate_provider_catalog.py scripts/validate_third_party_notices.py tests/test_shadow_cli.py tests/test_shadow_request_policy.py tests/test_shadow_litellm_runner.py tests/test_smoke_test.py tests/test_third_party_notices.py
           "$RUNNER_TEMP/shadow-release-venv/bin/python" -m unittest discover -s tests -v
 
       - name: Validate example configurations
@@ -97,7 +97,8 @@ jobs:
 
       - name: Verify OpenAI and Anthropic proxy protocol bridges
         env:
-          SHADOW_LITELLM_EXECUTABLE: ${{ runner.temp }}/shadow-release-venv/bin/litellm
+          SHADOW_PYTHON: ${{ runner.temp }}/shadow-release-venv/bin/python
+          SHADOW_LITELLM_RUNNER: scripts/shadow_litellm.py
         run: |
           "$RUNNER_TEMP/shadow-release-venv/bin/python" tests/provider_protocol_e2e_checks.py
 
@@ -113,6 +114,10 @@ jobs:
           tar -tzf "$RUNNER_TEMP/$ARCHIVE" > "$RUNNER_TEMP/shadow-tarball-files.txt"
           grep -qx 'package/LICENSE' "$RUNNER_TEMP/shadow-tarball-files.txt"
           grep -qx 'package/THIRD_PARTY_NOTICES.md' "$RUNNER_TEMP/shadow-tarball-files.txt"
+          grep -qx 'package/CHANGELOG.md' "$RUNNER_TEMP/shadow-tarball-files.txt"
+          grep -qx 'package/scripts/shadow_litellm.py' "$RUNNER_TEMP/shadow-tarball-files.txt"
+          grep -qx 'package/scripts/shadow_asgi.py' "$RUNNER_TEMP/shadow-tarball-files.txt"
+          grep -qx 'package/scripts/shadow_request_policy.py' "$RUNNER_TEMP/shadow-tarball-files.txt"
           npm install --ignore-scripts --prefix "$PREFIX" "$RUNNER_TEMP/$ARCHIVE" --no-audit --no-fund
           for command in shadow-gateway shadow-repository shadow-feedback shadow-help; do
             test -x "$PREFIX/node_modules/.bin/$command"
