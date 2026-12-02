@@ -26,6 +26,8 @@ STARTER = ROOT / "config" / "shadow.example.yaml"
 CATALOG = ROOT / "config" / "providers.catalog.yaml"
 LOCAL_PROVIDERS = ROOT / "config" / "providers.local.yaml"
 SHADOW_LITELLM_RUNNER = ROOT / "scripts" / "shadow_litellm.py"
+SHADOW_ASGI_APP = ROOT / "scripts" / "shadow_asgi.py"
+SHADOW_REQUEST_POLICY = ROOT / "scripts" / "shadow_request_policy.py"
 VENV = ROOT / ".venv"
 WINDOWS = os.name == "nt"
 
@@ -881,8 +883,9 @@ def start(args):
         return 2
     if not private_path_exists(litellm_bin()):
         raise ValueError("LiteLLM executable is missing or uses an unsafe managed path.")
-    if not private_path_exists(SHADOW_LITELLM_RUNNER):
-        raise ValueError("Shadow's ASGI security runner is missing or uses an unsafe managed path.")
+    for runtime_module in (SHADOW_LITELLM_RUNNER, SHADOW_ASGI_APP, SHADOW_REQUEST_POLICY):
+        if not private_path_exists(runtime_module):
+            raise ValueError("Shadow's ASGI security runtime is missing or uses an unsafe managed path.")
     if not values.get("LITELLM_MASTER_KEY"):
         print("Chave local ausente. Execute setup.")
         return 2

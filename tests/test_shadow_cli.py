@@ -544,7 +544,7 @@ router_settings:
             config_path.write_text(yaml.safe_dump(shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})), encoding="utf-8")
             env_path = root / ".env"
             env_path.write_text("LITELLM_MASTER_KEY=local-secret\n", encoding="utf-8")
-            with patch.object(shadow, "ROOT", root), patch.object(shadow, "LOCAL_CONFIG", config_path), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "litellm_bin", return_value=root / ".venv" / "bin" / "litellm"), patch.object(shadow, "private_path_exists", return_value=True), patch.dict(os.environ, {"BOTOCORE_EXPERIMENTAL__PLUGINS": "x=y"}, clear=True), patch.object(shadow.subprocess, "call", return_value=0) as launch:
+            with patch.object(shadow, "ROOT", root), patch.object(shadow, "LOCAL_CONFIG", config_path), patch.object(shadow, "ENV_FILE", env_path), patch.object(shadow, "litellm_bin", return_value=root / ".venv" / "bin" / "litellm"), patch.object(shadow, "private_path_exists", return_value=True) as safe_path, patch.dict(os.environ, {"BOTOCORE_EXPERIMENTAL__PLUGINS": "x=y"}, clear=True), patch.object(shadow.subprocess, "call", return_value=0) as launch:
                 result = shadow.start(type("Args", (), {"port": 4000})())
             self.assertEqual(result, 0)
             child_env = launch.call_args.kwargs["env"]
@@ -556,6 +556,10 @@ router_settings:
             self.assertEqual(command[0], str(shadow.pybin()))
             self.assertEqual(command[1], str(shadow.SHADOW_LITELLM_RUNNER))
             self.assertEqual(command[2:4], ["--config", str(config_path)])
+            checked_paths = {call.args[0] for call in safe_path.call_args_list}
+            checked = {Path(x) for x in checked_paths}
+            self.assertTrue({Path(shadow.SHADOW_LITELLM_RUNNER), Path(shadow.SHADOW_ASGI_APP), Path(shadow.SHADOW_REQUEST_POLICY)}.issubset(checked))
+            self.assertTrue(any(path.name.lower() in {"litellm", "litellm.exe"} for path in checked))
 
     def test_start_refuses_database_url_from_private_env_before_launching_litellm(self):
         with tempfile.TemporaryDirectory() as directory:

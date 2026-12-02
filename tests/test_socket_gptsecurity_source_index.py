@@ -35,6 +35,20 @@ class SocketGptSecuritySourceIndexTests(unittest.TestCase):
             for item in row["installed_source_sha256"].split("; ") if row["installed_source_sha256"] else []:
                 self.assertRegex(item, r"sha256=[0-9a-f]{64}$", row["alert_key"])
 
+    def test_latest_export_is_joined_to_the_prior_per_key_source_review(self):
+        prior_path = ROOT / "docs/project/socket-gpt-security-dispositions-2026-11-30.csv"
+        with prior_path.open(encoding="utf-8", newline="") as handle:
+            prior = {row["alert_key"]: row for row in csv.DictReader(handle)}
+        self.assertEqual(set(prior), {row["alert_key"] for row in self.rows})
+        for row in self.rows:
+            old = prior[row["alert_key"]]
+            self.assertEqual(row["prior_evidence_review_status"], "source_reviewed")
+            self.assertEqual(row["prior_source_risk"], old["source_risk"])
+            self.assertEqual(row["prior_gateway_reachability"], old["gateway_reachability"])
+            self.assertEqual(row["prior_supported_path_control"], old["supported_path_control"])
+            self.assertEqual(row["prior_disposition"], old["disposition"])
+            self.assertTrue(row["prior_verification_evidence"].strip(), row["alert_key"])
+
     def test_source_export_has_no_explanation_or_risk_and_does_not_close_alerts(self):
         for row in self.rows:
             self.assertEqual(row["risk_values"], "", row["alert_key"])

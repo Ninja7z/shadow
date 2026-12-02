@@ -411,3 +411,16 @@ Nine IDs have a source file present in the managed venv at the exact locked vers
 
 **Disposition:** all 34 keys remain `OPEN`. The policy action is `ignore` from `org-policy`; this is suppression, not remediation. No `gptSecurity` row is closed solely because its source path is an example, a type declaration or absent from the installed venv. The next step is to map the installed `python-multipart` and APScheduler code to actual routes/jobs enabled by Shadow, and obtain Socket's missing note/source evidence before assigning a risk level. Regression test: `tests/test_socket_gptsecurity_source_index.py`.
 
+
+### Reconciliation with the prior per-key review — 2026-12-01
+
+The latest Socket raw export has no `note` or `risk` field for these 34 IDs, but this must **not** be read as absence of review evidence. The 34 current keys match the 34 rows in `socket-gpt-security-dispositions-2026-11-30.csv` exactly, including package and version. The current [`socket-gptsecurity-source-index-2026-12-01.csv`](socket-gptsecurity-source-index-2026-12-01.csv) now carries the earlier per-key source-risk note, gateway reachability, supported-path control, disposition, verification evidence and review timestamp alongside the latest occurrence counts and installed-file hashes. All 34 prior rows are `source_reviewed`; the current Socket alert status still remains `OPEN` because the scanner action is `ignore` from organization policy.
+
+Additional runtime reconciliation:
+
+- APScheduler's flagged `import_jobs()` pickle-import API has no call site in LiteLLM 1.111.0 or Shadow. The active scheduler is initialized with `MemoryJobStore` and registers internal housekeeping jobs; no persistent SQL/Mongo/Redis jobstore or job-export import is configured.
+- The MCP resource helper module flagged by Socket is not imported by LiteLLM 1.111.0, and there are no LiteLLM call sites constructing `FileResource`, `DirectoryResource` or `FunctionResource`. The `mcp` dependency remains an import-time dependency for other protocol/catalog types, but the Shadow config has no `mcp_servers` and the runtime review found zero registered MCP tools.
+- Pygments formatter loading is present in the installed Pygments package, but no import or formatter-loader call was found in the pinned LiteLLM proxy source. No supported Shadow request chooses an arbitrary Pygments formatter.
+- The `python-multipart` request path now has a separate runtime guard: the Shadow ASGI wrapper rejects multipart before FastAPI/Starlette parses it. This mitigates the supported gateway request path; it does not remove the upstream module or close the Socket ID.
+
+The expanded join and runtime notes are evidence improvements, not alert suppression. No GPT security key was closed.
