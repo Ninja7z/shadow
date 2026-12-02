@@ -4,7 +4,7 @@ As versões da Shadow usam Trusted Publishing (OIDC do GitHub Actions) e publica
 
 ## Checklist de release
 
-1. Atualize `version` em `package.json` e `package-lock.json` juntos.
+1. Atualize `version` em `package.json` e `package-lock.json` juntos, adicione no topo de `CHANGELOG.md` uma seção datada para essa versão exata e mantenha as notas de release alinhadas. O gate de release falha se a versão do pacote não tiver uma seção correspondente no changelog; `CHANGELOG.md` também é incluído no tarball npm.
 2. Ao alterar dependências Python, atualize `requirements.txt` e `requirements.constraints.txt`, depois regenere o lock universal com hashes usando `uv pip compile requirements.txt --constraint requirements.constraints.txt --universal --python-version 3.12 --generate-hashes --output-file requirements.lock`.
 3. Verifique o lock sem alterar o ambiente atual: `uv pip install --python <shadow-python> --dry-run --require-hashes --only-binary=:all: -r requirements.lock`.
 4. Execute `python scripts/validate_third_party_notices.py` para confirmar que cada versão fixada das dependências Python core/áudio e npm tem uma linha correspondente em `THIRD_PARTY_NOTICES.md`. Essa verificação cobre o inventário; não interpreta compatibilidade de licenças nem substitui a leitura dos arquivos LICENSE/NOTICE upstream e dos binários distribuídos.

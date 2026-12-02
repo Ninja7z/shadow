@@ -4,7 +4,7 @@ Shadow releases use npm Trusted Publishing (GitHub Actions OIDC) and npm staged 
 
 ## Release checklist
 
-1. Update `version` in `package.json` and `package-lock.json` together.
+1. Update `version` in `package.json` and `package-lock.json` together, add a dated entry for that exact version at the top of `CHANGELOG.md`, and keep the release notes aligned. The release gate fails if the package version has no matching changelog section; `CHANGELOG.md` is included in the npm tarball.
 2. When changing Python dependencies, update `requirements.txt` and `requirements.constraints.txt`, then regenerate the universal hash lock with `uv pip compile requirements.txt --constraint requirements.constraints.txt --universal --python-version 3.12 --generate-hashes --output-file requirements.lock`.
 3. Verify the lock without changing the current environment: `uv pip install --python <shadow-python> --dry-run --require-hashes --only-binary=:all: -r requirements.lock`.
 4. Run `python scripts/validate_third_party_notices.py` to verify every pinned Python core/audio and npm dependency version has a matching row in `THIRD_PARTY_NOTICES.md`. This is a coverage check only; it does not interpret license compatibility or replace inspection of upstream license/NOTICE files and bundled binaries.

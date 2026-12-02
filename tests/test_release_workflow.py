@@ -1,9 +1,13 @@
 """Guard the npm staged-publish channel selection for prereleases."""
 from pathlib import Path
+import json
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "publish.yml"
+PACKAGE = ROOT / "package.json"
+CHANGELOG = ROOT / "CHANGELOG.md"
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
@@ -12,6 +16,16 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn('if [[ "$PACKAGE_VERSION" == *-* ]]; then', workflow)
         self.assertIn("npm stage publish --tag beta", workflow)
         self.assertIn("npm stage publish --tag latest", workflow)
+
+    def test_current_package_version_has_a_dated_changelog_section(self):
+        version = json.loads(PACKAGE.read_text(encoding="utf-8"))["version"]
+        changelog = CHANGELOG.read_text(encoding="utf-8")
+        heading = rf"(?m)^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}$"
+        self.assertRegex(changelog, heading)
+
+    def test_changelog_is_included_in_the_published_npm_package(self):
+        package = json.loads(PACKAGE.read_text(encoding="utf-8"))
+        self.assertIn("CHANGELOG.md", package["files"])
 
     def test_stage_only_workflow_keeps_manual_approval_boundary(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
