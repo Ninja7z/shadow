@@ -44,6 +44,16 @@ class ReleaseWorkflowTests(unittest.TestCase):
         ):
             self.assertIn(path, package["files"])
 
+    def test_release_tarball_rejects_bundled_runtime_and_native_dependency_artifacts(self):
+        workflow = (ROOT / ".github" / "workflows" / "release-gates.yml").read_text(encoding="utf-8")
+        self.assertIn("shadow-tarball-files.txt", workflow)
+        self.assertIn("node_modules", workflow)
+        self.assertIn(r"\.venv", workflow)
+        self.assertIn(r"\.whl$", workflow)
+        self.assertIn(r"\.so$", workflow)
+        self.assertIn(r"\.dll$", workflow)
+        self.assertIn(r"\.dylib$", workflow)
+
     def test_release_gate_runs_provider_protocols_through_shadow_security_runner(self):
         workflow = (ROOT / ".github" / "workflows" / "release-gates.yml").read_text(encoding="utf-8")
         self.assertIn("SHADOW_PYTHON:", workflow)

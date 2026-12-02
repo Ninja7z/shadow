@@ -47,9 +47,17 @@ class SocketLicenseCrosswalkTests(unittest.TestCase):
             self.assertTrue(row["notice_section"].strip())
             self.assertTrue(row["notice_upstream_package"].strip())
 
-    def test_inventory_match_does_not_close_or_clear_license_alerts(self):
+    def test_exact_artifact_license_evidence_and_npm_distribution_scope_are_recorded(self):
         for row in self.rows:
-            self.assertEqual(row["license_review_status"], "notice_inventory_matched_terms_not_yet_reviewed")
+            self.assertGreater(int(row["artifact_record_count"]), 0, row["alert_key"])
+            self.assertTrue(row["artifact_kinds"].strip(), row["alert_key"])
+            self.assertGreater(int(row["license_file_evidence_count"]), 0, row["alert_key"])
+            self.assertTrue(row["license_file_evidence_sample"].strip(), row["alert_key"])
+            self.assertEqual(row["npm_release_bundles_python_artifacts"], "false")
+            self.assertEqual(
+                row["license_review_status"],
+                "artifact_license_paths_confirmed; not_bundled_by_npm; legal_interpretation_not_claimed",
+            )
             self.assertEqual(row["review_status"], "OPEN")
             self.assertEqual(row["policy_action"], "ignore")
             self.assertNotIn("false_positive", row["license_review_status"])

@@ -113,6 +113,10 @@ jobs:
           ARCHIVE=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[0].filename)' "$RUNNER_TEMP/shadow-pack.json")
           PREFIX="$RUNNER_TEMP/shadow-release-install"
           tar -tzf "$RUNNER_TEMP/$ARCHIVE" > "$RUNNER_TEMP/shadow-tarball-files.txt"
+          if grep -Eq '(^|/)(node_modules|\.venv|venv)/|\.whl$|\.so$|\.dll$|\.dylib$' "$RUNNER_TEMP/shadow-tarball-files.txt"; then
+            echo "The npm tarball must not bundle third-party runtime or native dependency artifacts."
+            exit 1
+          fi
           grep -qx 'package/LICENSE' "$RUNNER_TEMP/shadow-tarball-files.txt"
           grep -qx 'package/THIRD_PARTY_NOTICES.md' "$RUNNER_TEMP/shadow-tarball-files.txt"
           grep -qx 'package/CHANGELOG.md' "$RUNNER_TEMP/shadow-tarball-files.txt"

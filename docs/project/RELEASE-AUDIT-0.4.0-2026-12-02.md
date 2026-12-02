@@ -21,10 +21,10 @@ Current Socket export (`2026-11-30`, reconciled `2026-12-01`): 2,770 package rec
 |---|---:|---|
 | Potential vulnerabilities | 47 | Per-key source-signature/call-path crosswalk; upstream capabilities remain open, with supported-path mitigations documented |
 | AI security/anomaly | 322 | Per-key source/reachability crosswalks; one upstream Hugging Face CLI path-traversal residual remains outside the Gateway request path |
-| License categories | 57 | Exact package/version joins to `THIRD_PARTY_NOTICES.md`; terms/artifact review is still pending |
+| License categories | 57 | Exact package/version joins; all 23 flagged distributions have license-file paths in raw Socket metadata; npm artifact does not bundle Python dependency binaries; legal interpretation is not claimed |
 | Other behavior/capability | 485 | Dependency scope and partial source crosswalks; not all findings have source-level reachability dispositions |
 
-For the 303 execution-related keys across `shellAccess`, `usesEval`, `envVars`, `filesystemAccess`, `networkAccess`, `installScripts` and `hasNativeCode`, only 100 have source locations in the current evidence index; 203 lack a source path. In particular, 47 of 51 `shellAccess` keys have no source location. The 177 `urlStrings` keys also have no source location; URL strings are not evidence of observed network requests. The five `gptDidYouMean` keys have package ancestry/provenance notes but remain open.
+The retained raw JSON was found in `/home/mint/.cache/shadow-socket-scan-9ee03f2d.json` (outside Git). It confirms the CSV: 303 execution-related keys across `shellAccess`, `usesEval`, `envVars`, `filesystemAccess`, `networkAccess`, `installScripts` and `hasNativeCode`; 100 have source locations and 203 do not. A consolidated per-key gap ledger now records all 203 at `docs/project/socket-pathless-execution-evidence-2026-12-02.csv`. For `shellAccess`, 389 raw occurrences span 51 keys; 4 occurrences have file paths and 385 do not, leaving 47 keys without source locations. The 177 `urlStrings` keys account for 1,325 raw occurrences and zero file paths; URL strings are not evidence of observed network requests. The five `gptDidYouMean` keys have package ancestry/provenance notes but remain open.
 
 The exact `huggingface_hub==2.4.0` cached source shows `hf skills add/update` joining bucket-provided relative paths under an install directory without a final containment check. Shadow does not invoke this helper from its Gateway request path; it remains an upstream CLI residual and is not marked fixed or false positive.
 
@@ -32,10 +32,11 @@ The exact `huggingface_hub==2.4.0` cached source shows `hf skills add/update` jo
 
 - Pinned `pip-audit==2.10.1` in both dependency-audit and release-gates workflows; added a regression test so the auditor cannot silently float.
 - Updated `CHANGELOG.md` and the dependency audit record.
-- Post-change local verification passed: 245 Python tests, 105 Node tests and `git diff --check`. The Node WebAuthn/deprecation tests use injected npm/browser/token mocks; no npm registry mutation was executed by the test suite.
-- Preserved all 911 Socket rows as `OPEN`; no finding was discarded without source evidence.
+- Post-change local verification passed: 249 Python tests, 105 Node tests and `git diff --check`. The Node WebAuthn/deprecation tests use injected npm/browser/token mocks; no npm registry mutation was executed by the test suite.
+- Added a 203-row source-evidence gap ledger; preserved all 911 Socket rows as `OPEN`; no finding was discarded without source evidence.
+- Enriched all 57 license rows with exact raw-scan license-file evidence across 23 distributions. The npm release does not bundle Python dependency artifacts; a release-gate check now rejects wheels, native libraries, `node_modules` and virtual environments. This is not legal advice or license clearance.
 - No stable version bump, tag or npm publication was performed.
 
 ## 0.4.0 stable release decision
 
-**Not release-ready under the current project release plan.** The plan requires finding-level Socket evidence for all 911 current keys and exact artifact/license review before a stable tag. The current export still has 203 execution-related source-location gaps and 57 license rows whose notice inventory is matched but whose terms are not yet reviewed. Green CI proves the implemented tests and dependency gates pass; it does not close these evidence gaps. Do not bypass this gate merely to meet a clock target. Continue the beta line until the missing Socket source evidence and license review are resolved or the project owner explicitly revises the release policy with the residual risk recorded.
+**Not release-ready under the current project release plan.** The plan requires finding-level Socket evidence for all 911 current keys and exact artifact/license review before a stable tag. The current export still has 203 execution-related source-location gaps. The 57 license rows now have exact license-file evidence and a documented distribution-scope assessment for the npm artifact, but no legal opinion is claimed. Green CI proves the implemented tests and dependency gates pass; it does not close the 203 source-evidence gaps. Do not bypass this gate merely to meet a clock target. Continue the beta line until the missing Socket source evidence is resolved or the project owner explicitly revises the release policy with the residual risk recorded.
