@@ -15,6 +15,16 @@ WORKFLOWS = (
 
 
 class CiToolPinTests(unittest.TestCase):
+    def test_every_github_actions_workflow_is_valid_yaml(self):
+        import yaml
+
+        workflow_dir = ROOT / ".github" / "workflows"
+        paths = sorted(workflow_dir.glob("*.yml")) + sorted(workflow_dir.glob("*.yaml"))
+        self.assertTrue(paths, "GitHub Actions workflows should exist")
+        for path in paths:
+            with self.subTest(workflow=path.name):
+                yaml.safe_load(path.read_text(encoding="utf-8"))
+
     def test_uv_ci_version_matches_the_runtime_installer_and_is_wheel_only(self):
         installer = (ROOT / "src/installer.js").read_text(encoding="utf-8")
         match = re.search(r"const UV_VERSION = '([^']+)'", installer)

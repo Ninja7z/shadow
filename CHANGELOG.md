@@ -12,6 +12,7 @@ All notable changes to Shadow Gateway are documented here. Entries summarize use
 - Block LiteLLM file, batch and skill resource routes before authentication or provider routing; keep the unauthenticated public Agent Skills index disabled in generated and legacy configs.
 - Remove the unpinned network `pip` self-upgrade from the no-`uv` fallback; bootstrap pip from Python's bundled `ensurepip` wheel before the hash-verified, wheel-only runtime install.
 - Pin CI bootstrap tooling to the same uv version as the installer and the exact PyYAML version in the runtime lock; pin the staged publisher to npm CLI 12.2.3 and disable install scripts for the CLI bootstrap.
+- Validate all GitHub Actions workflow YAML files in the Python test suite and keep bootstrap commands in block scalars so option strings containing colons cannot invalidate a workflow.
 - Launch LiteLLM through the Shadow runner so the request boundary is applied consistently to the normal Uvicorn app and worker app.
 
 Changes made after the latest published version will be collected here. Before each release, move the relevant entries into a new version section and keep the package version, Git tag, release notes, and this file aligned.
