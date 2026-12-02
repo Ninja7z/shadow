@@ -23,6 +23,8 @@ ASGIApp = Callable[
 
 MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024
 MAX_REQUEST_BODY_CHUNKS = 8192
+MAX_REQUEST_TRAILER_MESSAGES = 16
+MAX_REQUEST_TRAILER_BYTES = 64 * 1024
 MAX_CONCURRENT_BUFFERED_REQUESTS = 8
 BODY_READ_IDLE_TIMEOUT_SECONDS = 15.0
 BODY_READ_TOTAL_TIMEOUT_SECONDS = 90.0
@@ -91,37 +93,42 @@ class ShadowRequestPolicy:
             )
             return
 
-        content_lengths = headers.get(b"content-length", [])
-        if len(set(content_lengths)) > 1:
+        # HTTP Content-Length is 1*DIGIT. Python's int() also accepts signs,
+        # underscores and surrounding whitespace, so normalize only HTTP OWS
+        # at the edges and validate the byte representation before conversion.
+        content_lengths = [value.strip(b" \t") for value in headers.get(b"content-length", [])]
+        if len(content_lengths) > 1:
             await self._reject(
                 scope,
                 send,
                 400,
                 "invalid_content_length",
-                "Conflicting Content-Length headers are not accepted.",
+                "Multiple Content-Length headers are not accepted.",
             )
             return
         if content_lengths:
-            try:
-                declared_length = int(content_lengths[0].decode("ascii"))
-            except (ValueError, UnicodeDecodeError):
+            raw_length = content_lengths[0]
+            if not raw_length or any(byte < 48 or byte > 57 for byte in raw_length):
                 await self._reject(
                     scope,
                     send,
                     400,
                     "invalid_content_length",
-                    "Content-Length must be a non-negative integer.",
+                    "Content-Length must contain decimal digits only.",
                 )
                 return
-            if declared_length < 0:
-                await self._reject(
-                    scope,
-                    send,
-                    400,
-                    "invalid_content_length",
-                    "Content-Length must be a non-negative integer.",
-                )
+            # Avoid converting a very long attacker-controlled decimal string
+            # into an arbitrary-precision integer just to compare it to a small
+            # configured limit.
+            normalized_length = raw_length.lstrip(b"0") or b"0"
+            maximum_length = str(self.max_request_body_bytes).encode("ascii")
+            if len(normalized_length) > len(maximum_length) or (
+                len(normalized_length) == len(maximum_length)
+                and normalized_length > maximum_length
+            ):
+                await self._too_large(scope, send)
                 return
+            declared_length = int(normalized_length)
             if declared_length > self.max_request_body_bytes:
                 await self._too_large(scope, send)
                 return
@@ -144,6 +151,8 @@ class ShadowRequestPolicy:
         body_chunks = 0
         total_bytes = 0
         expects_trailers = False
+        trailer_messages = 0
+        trailer_bytes = 0
         disconnected = False
         started_at = time.monotonic()
         try:
@@ -205,12 +214,36 @@ class ShadowRequestPolicy:
                     continue
 
                 if message_type == "http.request.trailers":
+                    trailer_messages += 1
+                    trailer_bytes += sum(
+                        len(name) + len(value) + 4
+                        for name, value in message.get("headers", [])
+                    )
+                    if (
+                        trailer_messages > MAX_REQUEST_TRAILER_MESSAGES
+                        or trailer_bytes > MAX_REQUEST_TRAILER_BYTES
+                    ):
+                        await self._reject(
+                            scope,
+                            send,
+                            431,
+                            "request_trailers_too_large",
+                            "Request trailers exceed Shadow's message or size limit.",
+                        )
+                        return
                     trailing_messages.append(message)
                     if not message.get("more_trailers", False):
                         break
                     continue
 
-                trailing_messages.append(message)
+                await self._reject(
+                    scope,
+                    send,
+                    400,
+                    "unexpected_request_message",
+                    "Shadow received an unsupported ASGI request message.",
+                )
+                return
 
             if disconnected:
                 return

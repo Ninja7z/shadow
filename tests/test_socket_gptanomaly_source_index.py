@@ -19,8 +19,12 @@ class SocketGptAnomalySourceIndexTests(unittest.TestCase):
     def test_exact_gptanomaly_keys_match_the_register(self):
         expected = {row["alert_key"]: row for row in self.register if row["alert_type"] == "gptAnomaly"}
         actual = {row["alert_key"]: row for row in self.rows}
-        self.assertEqual(len(expected), 298)
-        self.assertEqual(len(self.rows), 298)
+        # The reconciled 2026-12-01 raw export contains 288 stable IDs and
+        # 538 package-level occurrences. Keep unique findings separate from repeats.
+        self.assertEqual(len(expected), 288)
+        self.assertEqual(len(self.rows), 288)
+        self.assertEqual(sum(int(row["occurrences"]) for row in expected.values()), 538)
+        self.assertEqual(sum(int(row["raw_occurrence_count"]) for row in self.rows), 538)
         self.assertEqual(set(actual), set(expected))
         for key, row in actual.items():
             self.assertEqual(row["package"], expected[key]["package"], key)

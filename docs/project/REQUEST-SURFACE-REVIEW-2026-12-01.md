@@ -18,18 +18,30 @@ The supported `shadow.py start` path now launches LiteLLM through `scripts/shado
 
 - Reject every `multipart/form-data` request with HTTP 415 before `receive()` is called. That means python-multipart and Starlette's multipart parser are not reached from the supported network listener.
 - Reject request `Content-Encoding` other than `identity`, avoiding unbounded decompression before route handling.
-- Reject conflicting/invalid Content-Length and bodies over 32 MiB with 400/413. Chunked bodies are counted as they arrive, not just trusted by header; a request is also rejected after 8,192 ASGI body fragments to prevent tiny-chunk CPU/object overhead.
+- Reject duplicate or malformed Content-Length values with 400. The value must contain decimal ASCII digits after trimming only HTTP optional whitespace; signs, underscores and embedded whitespace are invalid. Very long decimal strings are compared to the configured cap before integer conversion. Bodies over 32 MiB are rejected with 413. Chunked bodies are counted as they arrive, not just trusted by header; a request is also rejected after 8,192 ASGI body fragments to prevent tiny-chunk CPU/object overhead.
 - Coalesce the accepted body into one byte buffer before passing it to LiteLLM, then release the staging buffer as soon as it is replayed. Bound simultaneous in-flight request bodies to eight per worker, with a five-second queue, 15-second idle read timeout and 90-second total body-read timeout. This caps transient memory use and prevents a stalled body from tying up unbounded resources.
-- Pass the buffered ASGI receive messages through unchanged and preserve response `send()` events, including streaming SSE responses. Non-HTTP scopes such as lifespan and WebSocket are passed through.
+- Bound optional request-trailer messages to 16 and their aggregate fields to 64 KiB, while preserving valid trailer messages after the coalesced body. Reject unknown HTTP receive-message types instead of accumulating unrecognized events. Pass response `send()` events through unchanged, including streaming SSE responses. Non-HTTP scopes such as lifespan and WebSocket are passed through.
 
 The global policy is intentionally conservative: file uploads and compressed inbound bodies are not supported. JSON-based model requests remain supported up to 32 MiB. The wrapper does not change provider routing, API-key authentication, the loopback bind, or the stable CLI protocol surface.
 
 ## Verification
 
-- Unit tests cover multipart rejection before body consumption, compressed-body rejection, conflicting Content-Length, early and chunked 413 responses, JSON pass-through, streaming response chunk preservation, and Uvicorn factory wrapping for single/multi-worker mode.
+- Unit tests cover multipart rejection before body consumption, compressed-body rejection, malformed/duplicate Content-Length (including a 10,000-digit value), early and chunked 413 responses, bounded request trailers and rejection of unknown receive events, JSON pass-through, streaming response chunk preservation, cancellation/exception cleanup of request capacity, and Uvicorn factory wrapping for single/multi-worker mode.
 - The release-gate provider/protocol E2E starts the real LiteLLM 1.111.0 runtime through the Shadow wrapper. It asserts HTTP 415 for multipart and HTTP 413 for an oversized Content-Length before it exercises OpenAI and Anthropic request/stream bridges against local mock upstreams.
 - The release tarball gate asserts that the three security runner modules and `CHANGELOG.md` are present in the actual installed package.
 
 ## Residual considerations
 
 This is a local, single-user gateway and remains bound to `127.0.0.1`. Do not expose the listener publicly or share the master key. A user who deliberately launches the underlying `litellm` executable directly bypasses Shadow's wrapper; the supported and documented start command is `python scripts/shadow.py start` (or the installed Shadow CLI). The wrapper is therefore a product-level guardrail, not a replacement for host security or an upstream LiteLLM fix.
+
+## Follow-up hardening — 2026-12-02
+
+The request-boundary review found two additional edge cases and closed them in the implementation:
+
+- `Content-Length` now follows the HTTP `1*DIGIT` grammar after trimming only outer SP/HTAB. Signs, underscores, embedded whitespace, commas, empty values and any duplicate field are rejected before body reading. A decimal string is compared to the configured 32 MiB limit by length/lexical order before integer conversion, so a very long digit string cannot trigger an expensive arbitrary-precision conversion.
+- The middleware preserves the optional `http.request.trailers` message path for compatibility, but caps it at 16 messages and 64 KiB of aggregate header bytes. Unknown HTTP receive-message types are rejected instead of appended to an unbounded staging list. Normal body-plus-trailer replay remains covered.
+- Request-capacity cleanup is now regression-tested when body reading is cancelled and when the downstream ASGI app raises. In both cases a subsequent request can acquire the single available slot.
+
+The core ASGI HTTP receive contract describes `http.request` body events and `http.disconnect`; request trailers are not part of the core HTTP receive event described by the specification. Shadow therefore treats the trailer path as optional compatibility behavior and keeps it tightly bounded. See the [ASGI HTTP message format](https://asgi.readthedocs.io/en/latest/specs/www.html) and [ASGI extension documentation](https://asgi.readthedocs.io/en/latest/extensions.html).
+
+Verification on the Mint host: the complete Python suite passed (216 tests), the complete Node suite passed (105 tests), both example config validators passed, third-party notice coverage passed, Python syntax checks passed, and `npm pack --dry-run` included the changelog and all three request-boundary modules. The full pinned LiteLLM provider/runtime integration remains a CI gate, not a local Live USB operation.

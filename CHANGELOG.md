@@ -7,6 +7,8 @@ All notable changes to Shadow Gateway are documented here. Entries summarize use
 ### Security and stability
 
 - Add an ASGI request boundary in front of LiteLLM: reject multipart uploads before the parser, reject compressed request bodies, cap JSON/request bodies at 32 MiB and 8,192 chunks, coalesce buffered input, and bound concurrent request processing. This keeps file-upload/parser endpoints outside Shadow's supported local gateway surface while preserving JSON inference and streamed responses.
+- Validate `Content-Length` as decimal ASCII digits (with only outer HTTP whitespace), reject duplicate length headers, and reject signs, underscores, embedded whitespace and oversized decimal strings before integer conversion.
+- Bound optional ASGI request trailers to 16 messages and 64 KiB, and reject unknown HTTP receive-message types instead of buffering them.
 - Launch LiteLLM through the Shadow runner so the request boundary is applied consistently to the normal Uvicorn app and worker app.
 
 Changes made after the latest published version will be collected here. Before each release, move the relevant entries into a new version section and keep the package version, Git tag, release notes, and this file aligned.

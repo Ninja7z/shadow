@@ -109,6 +109,45 @@ class ShadowRequestPolicyTests(unittest.TestCase):
         self.assertEqual(seen[1]["type"], "http.request.trailers")
         self.assertEqual(self.status(sent), 200)
 
+    def test_request_trailer_message_count_is_bounded(self):
+        messages = [
+            {"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": True}
+        ]
+        messages.extend(
+            {
+                "type": "http.request.trailers",
+                "headers": [],
+                "more_trailers": index < 16,
+            }
+            for index in range(17)
+        )
+        calls, reads, _, sent = self.run_policy(messages)
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 18)
+        self.assertEqual(self.status(sent), 431)
+
+    def test_request_trailer_bytes_are_bounded(self):
+        messages = [
+            {"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": True},
+            {
+                "type": "http.request.trailers",
+                "headers": [(b"x-large", b"x" * (64 * 1024))],
+                "more_trailers": False,
+            },
+        ]
+        calls, reads, _, sent = self.run_policy(messages)
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 2)
+        self.assertEqual(self.status(sent), 431)
+
+    def test_unknown_asgi_request_message_is_rejected_without_buffering(self):
+        calls, reads, _, sent = self.run_policy(
+            [{"type": "http.request.debug", "payload": b"x" * 1024}]
+        )
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 1)
+        self.assertEqual(self.status(sent), 400)
+
     def test_multipart_upload_is_rejected_before_body_read_or_parser(self):
         app_called = []
         async def app(scope, receive, send):
@@ -141,6 +180,112 @@ class ShadowRequestPolicyTests(unittest.TestCase):
         self.assertEqual(calls, 0)
         self.assertEqual(reads, 0)
         self.assertEqual(self.status(sent), 400)
+
+    def test_content_length_accepts_only_decimal_digits_with_outer_http_whitespace(self):
+        for invalid in (b"+10", b"-1", b"1_0", b"1 0", b"", b"10x"):
+            with self.subTest(content_length=invalid):
+                calls, reads, _, sent = self.run_policy(
+                    [], headers=((b"content-length", invalid),)
+                )
+                self.assertEqual(calls, 0)
+                self.assertEqual(reads, 0)
+                self.assertEqual(self.status(sent), 400)
+
+        calls, reads, received, sent = self.run_policy(
+            [{"type": "http.request", "body": b"{}", "more_body": False}],
+            headers=((b"content-length", b" \t2\t "),),
+        )
+        self.assertEqual(calls, 1)
+        self.assertEqual(reads, 1)
+        self.assertEqual(received[0]["body"], b"{}")
+        self.assertEqual(self.status(sent), 200)
+
+    def test_very_long_content_length_is_rejected_without_integer_conversion(self):
+        calls, reads, _, sent = self.run_policy(
+            [], headers=((b"content-length", b"9" * 10000),)
+        )
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 0)
+        self.assertEqual(self.status(sent), 413)
+
+    def test_duplicate_identical_content_length_is_rejected(self):
+        calls, reads, _, sent = self.run_policy(
+            [],
+            headers=((b"content-length", b"2"), (b"content-length", b"2")),
+        )
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 0)
+        self.assertEqual(self.status(sent), 400)
+
+    def test_body_slot_is_released_when_downstream_app_raises(self):
+        async def run():
+            async def receive():
+                return {"type": "http.request", "body": b"{}", "more_body": False}
+
+            async def send(_message):
+                return None
+
+            async def failing_app(scope, receive, send):
+                raise RuntimeError("downstream failed")
+
+            async def successful_app(scope, receive, send):
+                await send({"type": "http.response.start", "status": 200, "headers": []})
+                await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+            policy = ShadowRequestPolicy(failing_app, max_concurrent_requests=1)
+            try:
+                await policy(self.scope(), receive, send)
+            except RuntimeError:
+                pass
+            else:
+                self.fail("downstream exception should propagate")
+
+            policy.app = successful_app
+            next_sent = []
+            async def next_send(message):
+                next_sent.append(message)
+            await policy(self.scope(), receive, next_send)
+            return next_sent
+
+        sent = asyncio.run(run())
+        self.assertEqual(self.status(sent), 200)
+
+    def test_body_slot_is_released_when_body_read_is_cancelled(self):
+        async def run():
+            waiting = asyncio.Event()
+            never = asyncio.Event()
+            async def blocked_receive():
+                waiting.set()
+                await never.wait()
+
+            async def send(_message):
+                return None
+
+            async def successful_app(scope, receive, send):
+                await receive()
+                await send({"type": "http.response.start", "status": 200, "headers": []})
+                await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+            policy = ShadowRequestPolicy(successful_app, max_concurrent_requests=1)
+
+            first = asyncio.create_task(policy(self.scope(), blocked_receive, send))
+            await waiting.wait()
+            first.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await first
+
+            second_sent = []
+
+            async def second_receive():
+                return {"type": "http.request", "body": b"{}", "more_body": False}
+
+            async def second_send(message):
+                second_sent.append(message)
+            await policy(self.scope(), second_receive, second_send)
+            return second_sent
+
+        sent = asyncio.run(run())
+        self.assertEqual(self.status(sent), 200)
 
     def test_declared_oversized_body_is_rejected_without_reading(self):
         calls, reads, _, sent = self.run_policy(
