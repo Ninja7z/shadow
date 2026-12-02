@@ -15,6 +15,53 @@ WORKFLOWS = (
 
 
 class CiToolPinTests(unittest.TestCase):
+    def test_every_external_github_action_uses_an_immutable_commit_sha(self):
+        pattern = re.compile(r"^[0-9a-f]{40}$")
+        workflow_dir = ROOT / ".github" / "workflows"
+        paths = sorted(workflow_dir.glob("*.yml")) + sorted(workflow_dir.glob("*.yaml"))
+        for path in paths:
+            workflow = path.read_text(encoding="utf-8")
+            for line in workflow.splitlines():
+                if "uses:" not in line:
+                    continue
+                reference = line.split("uses:", 1)[1].strip().split()[0]
+                if reference.startswith("./"):
+                    continue
+                self.assertIn("@", reference, f"missing action ref in {path.name}: {line}")
+                action, ref = reference.rsplit("@", 1)
+                self.assertRegex(ref, pattern, f"mutable action ref in {path.name}: {action}@{ref}")
+                self.assertRegex(line, r"#[ ]+v[0-9]", f"version comment needed for Dependabot in {path.name}: {line}")
+
+    def test_workflows_use_one_consistent_immutable_pin_per_action(self):
+        pins = {}
+        versions = {}
+        workflow_dir = ROOT / ".github" / "workflows"
+        paths = sorted(workflow_dir.glob("*.yml")) + sorted(workflow_dir.glob("*.yaml"))
+        for path in paths:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if "uses:" not in line:
+                    continue
+                reference = line.split("uses:", 1)[1].strip().split()[0]
+                if reference.startswith("./"):
+                    continue
+                action, sha = reference.rsplit("@", 1)
+                comment = line.split("#", 1)[1].strip() if "#" in line else ""
+                pins.setdefault(action, set()).add(sha)
+                versions.setdefault(action, set()).add(comment)
+        for action, action_pins in pins.items():
+            self.assertEqual(len(action_pins), 1, f"inconsistent SHA pin for {action}: {action_pins}")
+            self.assertEqual(len(versions[action]), 1, f"inconsistent action version comments for {action}")
+            self.assertRegex(next(iter(versions[action])), r"^v[0-9]+(?:\.[0-9]+){0,2}$", action)
+
+    def test_dependabot_tracks_github_actions_and_npm_weekly_without_auto_merge(self):
+        import yaml
+        config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
+        updates = {item["package-ecosystem"]: item for item in config["updates"]}
+        self.assertEqual(set(updates), {"github-actions", "npm"})
+        for ecosystem, item in updates.items():
+            self.assertEqual(item["schedule"]["interval"], "weekly", ecosystem)
+            self.assertEqual(item["open-pull-requests-limit"], 5, ecosystem)
+
     def test_every_github_actions_workflow_is_valid_yaml(self):
         import yaml
 

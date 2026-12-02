@@ -45,3 +45,7 @@ The no-`uv` runtime provisioning fallback no longer runs `pip install --upgrade 
 ## CI bootstrap tooling pins — 2026-12-02
 
 The six GitHub Actions workflows that install Python tooling now pin uv==0.13.9, matching UV_VERSION and the installer-script SHA-256 pins in src/installer.js. The three platform workflows also install PyYAML==6.0.4, matching requirements.lock. Both tools are installed with --only-binary=:all: --no-deps, preventing source builds and incidental dependency resolution during CI bootstrap. The staged npm publisher uses npm CLI 12.2.3 instead of npm@latest and skips package install scripts while bootstrapping the publisher. tests/test_ci_tool_pins.py and tests/test_release_workflow.py guard these alignments so future toolchain updates are deliberate.
+
+## Immutable GitHub Actions and automated update review — 2026-12-02
+
+All third-party `uses:` references in the eight workflows are now aligned on the reviewed Actions v6 runtime and pinned to the 40-character commit SHA resolved from the official action tag (the `v6` tag remains in a YAML comment for review). This removes the remaining v4/v5 runtime drift without moving to the newer v7 major during this stabilization pass. `.github/dependabot.yml` now checks `github-actions` and npm dependencies weekly and opens reviewable pull requests (maximum five per ecosystem); no auto-merge or automatic deployment is configured. `tests/test_ci_tool_pins.py` rejects mutable action tags and verifies the Dependabot update scope.
