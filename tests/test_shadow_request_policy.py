@@ -6,15 +6,15 @@ from scripts.shadow_request_policy import ShadowRequestPolicy
 
 
 class ShadowRequestPolicyTests(unittest.TestCase):
-    def scope(self, *, scope_type="http", headers=(), http_version="1.1"):
+    def scope(self, *, scope_type="http", headers=(), http_version="1.1", path="/v1/chat/completions", method="POST"):
         return {
             "type": scope_type,
             "asgi": {"version": "3.0"},
             "http_version": http_version,
-            "method": "POST",
+            "method": method,
             "scheme": "http",
-            "path": "/v1/chat/completions",
-            "raw_path": b"/v1/chat/completions",
+            "path": path,
+            "raw_path": path.encode("utf-8"),
             "query_string": b"",
             "headers": list(headers),
             "client": ("127.0.0.1", 40000),
@@ -109,6 +109,24 @@ class ShadowRequestPolicyTests(unittest.TestCase):
         self.assertEqual(seen[1]["type"], "http.request.trailers")
         self.assertEqual(self.status(sent), 200)
 
+    def test_non_bytes_request_body_chunk_is_rejected(self):
+        calls, reads, _, sent = self.run_policy(
+            [{"type": "http.request", "body": "not-bytes", "more_body": False}]
+        )
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 1)
+        self.assertEqual(self.status(sent), 400)
+
+    def test_non_iterable_request_trailer_headers_are_rejected(self):
+        messages = [
+            {"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": True},
+            {"type": "http.request.trailers", "headers": None, "more_trailers": False},
+        ]
+        calls, reads, _, sent = self.run_policy(messages)
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 2)
+        self.assertEqual(self.status(sent), 400)
+
     def test_request_trailer_message_count_is_bounded(self):
         messages = [
             {"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": True}
@@ -125,6 +143,44 @@ class ShadowRequestPolicyTests(unittest.TestCase):
         self.assertEqual(calls, 0)
         self.assertEqual(reads, 18)
         self.assertEqual(self.status(sent), 431)
+
+    def test_request_trailer_field_count_is_bounded_incrementally(self):
+        messages = [
+            {"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": True},
+            {
+                "type": "http.request.trailers",
+                "headers": [(b"x", b"")] * 129,
+                "more_trailers": False,
+            },
+        ]
+        calls, reads, _, sent = self.run_policy(messages)
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 2)
+        self.assertEqual(self.status(sent), 431)
+
+    def test_malformed_request_trailer_header_is_rejected(self):
+        messages = [
+            {"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": True},
+            {
+                "type": "http.request.trailers",
+                "headers": [("x-invalid", b"value")],
+                "more_trailers": False,
+            },
+        ]
+        calls, reads, _, sent = self.run_policy(messages)
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 2)
+        self.assertEqual(self.status(sent), 400)
+
+    def test_malformed_request_trailer_pair_is_rejected(self):
+        messages = [
+            {"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": True},
+            {"type": "http.request.trailers", "headers": [(b"x-incomplete",)], "more_trailers": False},
+        ]
+        calls, reads, _, sent = self.run_policy(messages)
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 2)
+        self.assertEqual(self.status(sent), 400)
 
     def test_request_trailer_bytes_are_bounded(self):
         messages = [
@@ -147,6 +203,43 @@ class ShadowRequestPolicyTests(unittest.TestCase):
         self.assertEqual(calls, 0)
         self.assertEqual(reads, 1)
         self.assertEqual(self.status(sent), 400)
+
+    def test_file_batch_and_skill_resource_routes_are_rejected_before_litellm(self):
+        cases = (
+            ("/v1/files", "GET"),
+            ("/v1/files/file-123", "GET"),
+            ("/v1/files/file-123/content", "GET"),
+            ("/v1/files/file-123", "DELETE"),
+            ("/files", "GET"),
+            ("/openai/v1/files", "GET"),
+            ("/azure/openai/files", "DELETE"),
+            ("/v1/batches", "POST"),
+            ("/openai/v1/batches/batch-123", "GET"),
+            ("/v1/skills", "GET"),
+            ("/v1/skills/skill-123/archive", "GET"),
+            ("/.well-known/agent-skills/index.json", "GET"),
+            ("/.well-known/skills/index.json", "GET"),
+            ("/skill-hub/skills", "GET"),
+        )
+        for path, method in cases:
+            with self.subTest(path=path, method=method):
+                calls, reads, _, sent = self.run_policy(
+                    [], scope=self.scope(path=path, method=method)
+                )
+                self.assertEqual(calls, 0)
+                self.assertEqual(reads, 0)
+                self.assertEqual(self.status(sent), 404)
+
+    def test_supported_inference_routes_are_not_blocked_by_resource_guard(self):
+        for path in ("/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/images/generations"):
+            with self.subTest(path=path):
+                calls, reads, _, sent = self.run_policy(
+                    [{"type": "http.request", "body": b"{}", "more_body": False}],
+                    scope=self.scope(path=path),
+                )
+                self.assertEqual(calls, 1)
+                self.assertEqual(reads, 1)
+                self.assertEqual(self.status(sent), 200)
 
     def test_multipart_upload_is_rejected_before_body_read_or_parser(self):
         app_called = []

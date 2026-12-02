@@ -349,6 +349,34 @@ class ProviderProtocolEndToEndTests(unittest.TestCase):
         self.assertEqual(status, 415, body)
         self.assertIn("multipart_not_supported", body)
 
+        # File/batch/skill resource APIs are outside the supported inference
+        # contract. Reject every operation before LiteLLM auth, storage or provider routing.
+        unsupported_resources = (
+            ("/v1/files", "GET"),
+            ("/v1/files/file-123", "DELETE"),
+            ("/v1/files/file-123/content", "GET"),
+            ("/v1/batches", "POST"),
+            ("/v1/skills", "GET"),
+            ("/v1/skills/skill-123/archive", "GET"),
+            ("/.well-known/agent-skills/index.json", "GET"),
+        )
+        for path, method in unsupported_resources:
+            request = Request(
+                self.gateway_base + path,
+                data=b"{}" if method == "POST" else None,
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {GATEWAY_MASTER_KEY}"},
+                method=method,
+            )
+            try:
+                with self.http.open(request, timeout=10) as response:
+                    resource_status = response.status
+                    resource_body = response.read().decode("utf-8", errors="replace")
+            except HTTPError as error:
+                resource_status = error.code
+                resource_body = error.read().decode("utf-8", errors="replace")
+            self.assertEqual(resource_status, 404, f"{method} {path}: {resource_body}")
+            self.assertIn("unsupported_endpoint", resource_body)
+
         connection = http.client.HTTPConnection("127.0.0.1", self.gateway_port, timeout=10)
         try:
             connection.putrequest("POST", "/v1/chat/completions")

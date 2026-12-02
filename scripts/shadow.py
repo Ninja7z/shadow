@@ -423,6 +423,10 @@ def protect_existing_yaml_private(path):
 def build_config(values):
     import yaml
     cfg = yaml.safe_load(STARTER.read_text(encoding="utf-8"))
+    litellm_settings = cfg.setdefault("litellm_settings", {})
+    if not isinstance(litellm_settings, dict):
+        raise ValueError("The Shadow starter config must define litellm_settings as a YAML map.")
+    litellm_settings["public_skills_index"] = False
     general_settings = cfg.setdefault("general_settings", {})
     if not isinstance(general_settings, dict):
         raise ValueError("The Shadow starter config must define general_settings as a YAML map.")
@@ -725,6 +729,16 @@ def unsupported_external_integrations(config, environment):
     litellm_settings = config.get("litellm_settings", {})
     if not isinstance(litellm_settings, dict):
         return "O Shadow exige litellm_settings como um mapa YAML."
+
+    public_skills_index = litellm_settings.get("public_skills_index")
+    if public_skills_index is not None and public_skills_index is not False:
+        return (
+            "O Shadow mantém desativado o índice público de Agent Skills do LiteLLM, "
+            "pois ele expõe arquivos de skills sem autenticação. "
+            "Mantenha litellm_settings.public_skills_index=false."
+        )
+    # Normalize older configs so an omitted key cannot change behavior across LiteLLM upgrades.
+    litellm_settings["public_skills_index"] = False
 
     blocked_settings = (
         "callbacks",

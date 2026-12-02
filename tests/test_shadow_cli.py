@@ -301,6 +301,25 @@ router_settings:
         starter = yaml.safe_load(shadow.STARTER.read_text(encoding="utf-8"))
         self.assertIs(starter["general_settings"]["password_policy_check_breached_passwords"], False)
 
+    def test_generated_config_disables_public_agent_skills_index(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        self.assertIs(config["litellm_settings"]["public_skills_index"], False)
+        self.assertIsNone(shadow.unsupported_external_integrations(config, {}))
+
+    def test_runtime_guard_rejects_public_agent_skills_index(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["litellm_settings"]["public_skills_index"] = True
+        reason = shadow.unsupported_external_integrations(config, {})
+        self.assertIsNotNone(reason)
+        self.assertIn("índice público de Agent Skills", reason)
+        self.assertIn("public_skills_index=false", reason)
+
+    def test_runtime_guard_normalizes_legacy_config_without_public_skills_setting(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["litellm_settings"].pop("public_skills_index")
+        self.assertIsNone(shadow.unsupported_external_integrations(config, {}))
+        self.assertIs(config["litellm_settings"]["public_skills_index"], False)
+
     def test_generated_config_disables_external_hibp_password_lookups(self):
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
         self.assertIs(config["general_settings"]["password_policy_check_breached_passwords"], False)

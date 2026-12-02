@@ -39,6 +39,7 @@ router_settings:
         - shadow-local
 
 litellm_settings:
+  public_skills_index: false
   drop_params: true
   request_timeout: 120
   set_verbose: false

@@ -15,6 +15,7 @@ model_list:
       think: false
       timeout: 240
 litellm_settings:
+  public_skills_index: false
   drop_params: true
   request_timeout: 120
   set_verbose: false

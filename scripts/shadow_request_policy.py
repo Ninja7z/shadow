@@ -24,11 +24,40 @@ ASGIApp = Callable[
 MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024
 MAX_REQUEST_BODY_CHUNKS = 8192
 MAX_REQUEST_TRAILER_MESSAGES = 16
+MAX_REQUEST_TRAILER_FIELDS = 128
 MAX_REQUEST_TRAILER_BYTES = 64 * 1024
 MAX_CONCURRENT_BUFFERED_REQUESTS = 8
 BODY_READ_IDLE_TIMEOUT_SECONDS = 15.0
 BODY_READ_TOTAL_TIMEOUT_SECONDS = 90.0
 BUFFER_QUEUE_TIMEOUT_SECONDS = 5.0
+
+_UNSUPPORTED_ROUTE_PREFIXES = (
+    ("files",),
+    ("batches",),
+    ("skills",),
+    ("skill-hub",),
+    ("v1", "files"),
+    ("v1", "batches"),
+    ("v1", "skills"),
+    ("openai", "files"),  # Azure's /azure/openai/files route family.
+    (".well-known", "agent-skills"),
+    (".well-known", "skills"),
+)
+
+
+def is_unsupported_resource_path(path: str) -> bool:
+    """Keep LiteLLM file, batch and skill resources outside Shadow's inference API."""
+    parts = tuple(part for part in path.split("/") if part)
+    for prefix in _UNSUPPORTED_ROUTE_PREFIXES:
+        width = len(prefix)
+        if width == 1 and parts[:1] == prefix:
+            return True
+        if width > 1 and any(
+            parts[index : index + width] == prefix
+            for index in range(len(parts) - width + 1)
+        ):
+            return True
+    return False
 
 
 class ShadowRequestPolicy:
@@ -79,6 +108,16 @@ class ShadowRequestPolicy:
                 415,
                 "multipart_not_supported",
                 "Shadow disables multipart/form-data uploads. File-upload endpoints are not part of the supported gateway surface.",
+            )
+            return
+
+        if is_unsupported_resource_path(scope.get("path", "")):
+            await self._reject(
+                scope,
+                send,
+                404,
+                "unsupported_endpoint",
+                "File, batch and skill resource endpoints are not part of Shadow's supported inference API.",
             )
             return
 
@@ -201,6 +240,15 @@ class ShadowRequestPolicy:
                         return
 
                     chunk = message.get("body", b"")
+                    if not isinstance(chunk, bytes):
+                        await self._reject(
+                            scope,
+                            send,
+                            400,
+                            "invalid_request_body",
+                            "ASGI request body chunks must be byte strings.",
+                        )
+                        return
                     total_bytes += len(chunk)
                     if total_bytes > self.max_request_body_bytes:
                         await self._too_large(scope, send)
@@ -215,12 +263,50 @@ class ShadowRequestPolicy:
 
                 if message_type == "http.request.trailers":
                     trailer_messages += 1
+                    trailer_headers = []
+                    trailer_headers_too_many = False
+                    try:
+                        trailer_header_iter = iter(message.get("headers", []))
+                    except TypeError:
+                        await self._reject(
+                            scope,
+                            send,
+                            400,
+                            "invalid_request_trailers",
+                            "Request trailer headers must be an iterable of name/value pairs.",
+                        )
+                        return
+                    for field in trailer_header_iter:
+                        if len(trailer_headers) >= MAX_REQUEST_TRAILER_FIELDS:
+                            trailer_headers_too_many = True
+                            break
+                        try:
+                            name, value = field
+                        except (TypeError, ValueError):
+                            await self._reject(
+                                scope,
+                                send,
+                                400,
+                                "invalid_request_trailers",
+                                "Request trailer fields must contain a name and value.",
+                            )
+                            return
+                        if not isinstance(name, bytes) or not isinstance(value, bytes):
+                            await self._reject(
+                                scope,
+                                send,
+                                400,
+                                "invalid_request_trailers",
+                                "Request trailer names and values must be byte strings.",
+                            )
+                            return
+                        trailer_headers.append((name, value))
                     trailer_bytes += sum(
-                        len(name) + len(value) + 4
-                        for name, value in message.get("headers", [])
+                        len(name) + len(value) + 4 for name, value in trailer_headers
                     )
                     if (
-                        trailer_messages > MAX_REQUEST_TRAILER_MESSAGES
+                        trailer_headers_too_many
+                        or trailer_messages > MAX_REQUEST_TRAILER_MESSAGES
                         or trailer_bytes > MAX_REQUEST_TRAILER_BYTES
                     ):
                         await self._reject(
@@ -228,10 +314,12 @@ class ShadowRequestPolicy:
                             send,
                             431,
                             "request_trailers_too_large",
-                            "Request trailers exceed Shadow's message or size limit.",
+                            "Request trailers exceed Shadow's message, field or size limit.",
                         )
                         return
-                    trailing_messages.append(message)
+                    replay_trailers = dict(message)
+                    replay_trailers["headers"] = trailer_headers
+                    trailing_messages.append(replay_trailers)
                     if not message.get("more_trailers", False):
                         break
                     continue
