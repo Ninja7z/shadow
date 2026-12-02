@@ -12,9 +12,17 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-ASGIApp = Callable[[dict[str, Any], Callable[..., Awaitable[dict[str, Any]]], Callable[..., Awaitable[None]]], Awaitable[None]]
+ASGIApp = Callable[
+    [
+        dict[str, Any],
+        Callable[..., Awaitable[dict[str, Any]]],
+        Callable[..., Awaitable[None]],
+    ],
+    Awaitable[None],
+]
 
 MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024
+MAX_REQUEST_BODY_CHUNKS = 8192
 MAX_CONCURRENT_BUFFERED_REQUESTS = 8
 BODY_READ_IDLE_TIMEOUT_SECONDS = 15.0
 BODY_READ_TOTAL_TIMEOUT_SECONDS = 90.0
@@ -29,6 +37,7 @@ class ShadowRequestPolicy:
         app: ASGIApp,
         *,
         max_request_body_bytes: int = MAX_REQUEST_BODY_BYTES,
+        max_request_body_chunks: int = MAX_REQUEST_BODY_CHUNKS,
         max_concurrent_requests: int = MAX_CONCURRENT_BUFFERED_REQUESTS,
         read_idle_timeout_seconds: float = BODY_READ_IDLE_TIMEOUT_SECONDS,
         read_total_timeout_seconds: float = BODY_READ_TOTAL_TIMEOUT_SECONDS,
@@ -36,10 +45,13 @@ class ShadowRequestPolicy:
     ) -> None:
         if max_request_body_bytes <= 0:
             raise ValueError("max_request_body_bytes must be positive")
+        if max_request_body_chunks <= 0:
+            raise ValueError("max_request_body_chunks must be positive")
         if max_concurrent_requests <= 0:
             raise ValueError("max_concurrent_requests must be positive")
         self.app = app
         self.max_request_body_bytes = max_request_body_bytes
+        self.max_request_body_chunks = max_request_body_chunks
         self.read_idle_timeout_seconds = read_idle_timeout_seconds
         self.read_total_timeout_seconds = read_total_timeout_seconds
         self.queue_timeout_seconds = queue_timeout_seconds
@@ -55,7 +67,10 @@ class ShadowRequestPolicy:
             headers.setdefault(name.lower(), []).append(value)
 
         content_types = headers.get(b"content-type", [])
-        if any(value.split(b";", 1)[0].strip().lower() == b"multipart/form-data" for value in content_types):
+        if any(
+            value.split(b";", 1)[0].strip().lower() == b"multipart/form-data"
+            for value in content_types
+        ):
             await self._reject(
                 scope,
                 send,
@@ -124,10 +139,13 @@ class ShadowRequestPolicy:
             )
             return
 
-        messages: list[dict[str, Any] | None] = []
+        body_buffer = bytearray()
+        trailing_messages: list[dict[str, Any]] = []
+        body_chunks = 0
         total_bytes = 0
-        started_at = time.monotonic()
+        expects_trailers = False
         disconnected = False
+        started_at = time.monotonic()
         try:
             while True:
                 elapsed = time.monotonic() - started_at
@@ -156,40 +174,74 @@ class ShadowRequestPolicy:
                     )
                     return
 
-                if message.get("type") == "http.disconnect":
+                message_type = message.get("type")
+                if message_type == "http.disconnect":
                     disconnected = True
                     break
-                if message.get("type") != "http.request":
-                    messages.append(message)
+
+                if message_type == "http.request":
+                    body_chunks += 1
+                    if body_chunks > self.max_request_body_chunks:
+                        await self._reject(
+                            scope,
+                            send,
+                            400,
+                            "request_body_too_fragmented",
+                            "Request body arrived in too many fragments.",
+                        )
+                        return
+
+                    chunk = message.get("body", b"")
+                    total_bytes += len(chunk)
+                    if total_bytes > self.max_request_body_bytes:
+                        await self._too_large(scope, send)
+                        return
+                    body_buffer.extend(chunk)
+
+                    if not message.get("more_body", False):
+                        expects_trailers = bool(message.get("more_trailers", False))
+                        if not expects_trailers:
+                            break
                     continue
 
-                total_bytes += len(message.get("body", b""))
-                if total_bytes > self.max_request_body_bytes:
-                    await self._too_large(scope, send)
-                    return
+                if message_type == "http.request.trailers":
+                    trailing_messages.append(message)
+                    if not message.get("more_trailers", False):
+                        break
+                    continue
 
-                messages.append(message)
-                if not message.get("more_body", False):
-                    break
+                trailing_messages.append(message)
 
             if disconnected:
                 return
 
-            cursor = 0
+            body_pending = True
+            trailing_index = 0
 
             async def replay_receive():
-                nonlocal cursor
-                while cursor < len(messages):
-                    message = messages[cursor]
-                    messages[cursor] = None
-                    cursor += 1
-                    if message is not None:
-                        return message
+                nonlocal body_pending, trailing_index
+                if body_pending:
+                    body_pending = False
+                    body = bytes(body_buffer)
+                    body_buffer.clear()
+                    message = {
+                        "type": "http.request",
+                        "body": body,
+                        "more_body": False,
+                    }
+                    if expects_trailers:
+                        message["more_trailers"] = True
+                    return message
+                if trailing_index < len(trailing_messages):
+                    message = trailing_messages[trailing_index]
+                    trailing_index += 1
+                    return message
                 return await receive()
 
             await self.app(scope, replay_receive, send)
         finally:
-            messages.clear()
+            body_buffer.clear()
+            trailing_messages.clear()
             self._body_slots.release()
 
     async def _too_large(self, scope, send) -> None:

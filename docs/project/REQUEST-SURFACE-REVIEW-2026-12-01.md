@@ -18,8 +18,8 @@ The supported `shadow.py start` path now launches LiteLLM through `scripts/shado
 
 - Reject every `multipart/form-data` request with HTTP 415 before `receive()` is called. That means python-multipart and Starlette's multipart parser are not reached from the supported network listener.
 - Reject request `Content-Encoding` other than `identity`, avoiding unbounded decompression before route handling.
-- Reject conflicting/invalid Content-Length and bodies over 32 MiB with 400/413. Chunked bodies are counted as they arrive, not just trusted by header.
-- Bound simultaneous request-body buffering to eight requests, with a short queue, idle and total receive timeout. This caps transient memory use and prevents a stalled body from tying up unbounded resources.
+- Reject conflicting/invalid Content-Length and bodies over 32 MiB with 400/413. Chunked bodies are counted as they arrive, not just trusted by header; a request is also rejected after 8,192 ASGI body fragments to prevent tiny-chunk CPU/object overhead.
+- Coalesce the accepted body into one byte buffer before passing it to LiteLLM, then release the staging buffer as soon as it is replayed. Bound simultaneous in-flight request bodies to eight per worker, with a five-second queue, 15-second idle read timeout and 90-second total body-read timeout. This caps transient memory use and prevents a stalled body from tying up unbounded resources.
 - Pass the buffered ASGI receive messages through unchanged and preserve response `send()` events, including streaming SSE responses. Non-HTTP scopes such as lifespan and WebSocket are passed through.
 
 The global policy is intentionally conservative: file uploads and compressed inbound bodies are not supported. JSON-based model requests remain supported up to 32 MiB. The wrapper does not change provider routing, API-key authentication, the loopback bind, or the stable CLI protocol surface.

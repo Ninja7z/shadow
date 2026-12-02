@@ -1,158 +1,207 @@
-from __future__ import annotations
-
+"""Security and stability tests for Shadow's ASGI request boundary."""
 import asyncio
-import sys
 import unittest
-from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-from shadow_request_policy import ShadowRequestPolicy  # noqa: E402
+from scripts.shadow_request_policy import ShadowRequestPolicy
 
 
 class ShadowRequestPolicyTests(unittest.TestCase):
-    def scope(self, headers=(), *, method="POST", scope_type="http"):
+    def scope(self, *, scope_type="http", headers=(), http_version="1.1"):
         return {
             "type": scope_type,
-            "method": method,
+            "asgi": {"version": "3.0"},
+            "http_version": http_version,
+            "method": "POST",
+            "scheme": "http",
             "path": "/v1/chat/completions",
-            "http_version": "1.1",
+            "raw_path": b"/v1/chat/completions",
+            "query_string": b"",
             "headers": list(headers),
+            "client": ("127.0.0.1", 40000),
+            "server": ("127.0.0.1", 4000),
         }
 
-    def run_policy(self, policy, scope, messages, app):
+    def run_policy(self, messages, *, headers=(), scope=None, app=None, **options):
+        pending = list(messages)
+        received = []
+        sent = []
+        reads = 0
+        app_calls = 0
+
+        async def receive():
+            nonlocal reads
+            reads += 1
+            if pending:
+                return pending.pop(0)
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            sent.append(message)
+
+        async def default_app(app_scope, app_receive, app_send):
+            while True:
+                message = await app_receive()
+                received.append(message)
+                if message["type"] == "http.disconnect":
+                    break
+                if message["type"] == "http.request" and not message.get("more_body", False):
+                    if not message.get("more_trailers", False):
+                        break
+                if message["type"] == "http.request.trailers" and not message.get("more_trailers", False):
+                    break
+            await app_send({"type": "http.response.start", "status": 200, "headers": []})
+            await app_send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+        downstream = app or default_app
+
+        async def wrapped(app_scope, app_receive, app_send):
+            nonlocal app_calls
+            app_calls += 1
+            await downstream(app_scope, app_receive, app_send)
+
+        policy = ShadowRequestPolicy(wrapped, **options)
+        asyncio.run(policy(scope or self.scope(headers=headers), receive, send))
+        return app_calls, reads, received, sent
+
+    @staticmethod
+    def status(sent):
+        starts = [message for message in sent if message["type"] == "http.response.start"]
+        return starts[0]["status"] if starts else None
+
+    def test_json_body_chunks_are_coalesced_and_response_sse_chunks_are_preserved(self):
+        messages = [
+            {"type": "http.request", "body": b'{"model":', "more_body": True},
+            {"type": "http.request", "body": b'"local"}', "more_body": False},
+        ]
+        downstream_messages = []
+
+        async def app(scope, receive, send):
+            downstream_messages.append(await receive())
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"data: one\n\n", "more_body": True})
+            await send({"type": "http.response.body", "body": b"data: two\n\n", "more_body": False})
+
+        app_calls, reads, _, sent = self.run_policy(messages, app=app)
+        self.assertEqual(app_calls, 1)
+        self.assertEqual(reads, 2)
+        self.assertEqual(len(downstream_messages), 1)
+        self.assertEqual(downstream_messages[0]["body"], b'{"model":"local"}')
+        self.assertFalse(downstream_messages[0]["more_body"])
+        bodies = [message["body"] for message in sent if message["type"] == "http.response.body"]
+        self.assertEqual(bodies, [b"data: one\n\n", b"data: two\n\n"])
+
+    def test_request_trailers_are_replayed_after_the_coalesced_body(self):
+        messages = [
+            {"type": "http.request", "body": b'{"x":1}', "more_body": False, "more_trailers": True},
+            {"type": "http.request.trailers", "headers": [(b"x-checksum", b"ok")], "more_trailers": False},
+        ]
+        seen = []
+
+        async def app(scope, receive, send):
+            seen.append(await receive())
+            seen.append(await receive())
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+        _, _, _, sent = self.run_policy(messages, app=app)
+        self.assertEqual(seen[0]["body"], b'{"x":1}')
+        self.assertTrue(seen[0]["more_trailers"])
+        self.assertEqual(seen[1]["type"], "http.request.trailers")
+        self.assertEqual(self.status(sent), 200)
+
+    def test_multipart_upload_is_rejected_before_body_read_or_parser(self):
+        app_called = []
+        async def app(scope, receive, send):
+            app_called.append(True)
+        messages = [{"type": "http.request", "body": b"upload", "more_body": False}]
+        calls, reads, _, sent = self.run_policy(
+            messages,
+            headers=((b"content-type", b"multipart/form-data; boundary=shadow"),),
+            app=app,
+        )
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 0)
+        self.assertFalse(app_called)
+        self.assertEqual(self.status(sent), 415)
+
+    def test_compressed_request_body_is_rejected_before_body_read(self):
+        calls, reads, _, sent = self.run_policy(
+            [{"type": "http.request", "body": b"compressed", "more_body": False}],
+            headers=((b"content-encoding", b"gzip"),),
+        )
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 0)
+        self.assertEqual(self.status(sent), 415)
+
+    def test_conflicting_content_length_is_rejected(self):
+        calls, reads, _, sent = self.run_policy(
+            [],
+            headers=((b"content-length", b"5"), (b"content-length", b"9")),
+        )
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 0)
+        self.assertEqual(self.status(sent), 400)
+
+    def test_declared_oversized_body_is_rejected_without_reading(self):
+        calls, reads, _, sent = self.run_policy(
+            [],
+            headers=((b"content-length", str(32 * 1024 * 1024 + 1).encode("ascii")),),
+        )
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 0)
+        self.assertEqual(self.status(sent), 413)
+
+    def test_chunked_oversized_body_is_rejected_before_downstream(self):
+        messages = [
+            {"type": "http.request", "body": b"x" * 8, "more_body": True},
+            {"type": "http.request", "body": b"y" * 9, "more_body": False},
+        ]
+        calls, reads, _, sent = self.run_policy(messages, max_request_body_bytes=16)
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 2)
+        self.assertEqual(self.status(sent), 413)
+
+    def test_excessive_tiny_chunks_are_rejected_to_bound_fragmentation_cpu(self):
+        messages = [
+            {"type": "http.request", "body": b"x", "more_body": i < 4}
+            for i in range(5)
+        ]
+        calls, reads, _, sent = self.run_policy(messages, max_request_body_chunks=4)
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 5)
+        self.assertEqual(self.status(sent), 400)
+
+    def test_idle_body_timeout_returns_408(self):
         async def run():
-            pending = list(messages)
-            reads = 0
+            never = asyncio.Event()
             sent = []
+            app_called = False
 
             async def receive():
-                nonlocal reads
-                reads += 1
-                if pending:
-                    return pending.pop(0)
-                return {"type": "http.disconnect"}
+                await never.wait()
 
             async def send(message):
                 sent.append(message)
 
-            await policy(scope, receive, send)
-            return sent, reads, pending
+            async def app(scope, receive, send):
+                nonlocal app_called
+                app_called = True
 
-        return asyncio.run(run())
+            policy = ShadowRequestPolicy(app, read_idle_timeout_seconds=0.01, read_total_timeout_seconds=1)
+            await policy(self.scope(), receive, send)
+            return app_called, sent
 
-    def test_multipart_is_rejected_before_body_read_or_fastapi_parser(self):
-        called = []
-
-        async def app(scope, receive, send):
-            called.append(True)
-
-        policy = ShadowRequestPolicy(app, max_request_body_bytes=16)
-        sent, reads, _ = self.run_policy(
-            policy,
-            self.scope([(b"content-type", b"multipart/form-data; boundary=abc")]),
-            [{"type": "http.request", "body": b"file", "more_body": False}],
-            app,
-        )
-        self.assertEqual(sent[0]["status"], 415)
-        self.assertEqual(reads, 0)
-        self.assertEqual(called, [])
-
-    def test_non_identity_content_encoding_is_rejected(self):
-        async def app(scope, receive, send):
-            self.fail("compressed body reached the LiteLLM app")
-
-        policy = ShadowRequestPolicy(app, max_request_body_bytes=16)
-        sent, reads, _ = self.run_policy(
-            policy,
-            self.scope([(b"content-encoding", b"gzip")]),
-            [{"type": "http.request", "body": b"compressed", "more_body": False}],
-            app,
-        )
-        self.assertEqual(sent[0]["status"], 415)
-        self.assertEqual(reads, 0)
-
-    def test_declared_oversize_body_is_rejected_without_reading(self):
-        async def app(scope, receive, send):
-            self.fail("oversize request reached the LiteLLM app")
-
-        policy = ShadowRequestPolicy(app, max_request_body_bytes=8)
-        sent, reads, _ = self.run_policy(
-            policy,
-            self.scope([(b"content-length", b"9")]),
-            [{"type": "http.request", "body": b"123456789", "more_body": False}],
-            app,
-        )
-        self.assertEqual(sent[0]["status"], 413)
-        self.assertEqual(reads, 0)
-
-    def test_streamed_oversize_body_is_rejected_before_forwarding(self):
-        called = []
-
-        async def app(scope, receive, send):
-            called.append(True)
-
-        policy = ShadowRequestPolicy(app, max_request_body_bytes=8)
-        messages = [
-            {"type": "http.request", "body": b"12345", "more_body": True},
-            {"type": "http.request", "body": b"6789", "more_body": False},
-        ]
-        sent, reads, _ = self.run_policy(policy, self.scope(), messages, app)
-        self.assertEqual(sent[0]["status"], 413)
-        self.assertEqual(reads, 2)
-        self.assertEqual(called, [])
-
-    def test_small_json_body_and_streamed_response_are_preserved(self):
-        observed = []
-
-        async def app(scope, receive, send):
-            body = bytearray()
-            while True:
-                message = await receive()
-                self.assertEqual(message["type"], "http.request")
-                body.extend(message.get("body", b""))
-                if not message.get("more_body", False):
-                    break
-            observed.append(bytes(body))
-            await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/event-stream")]})
-            await send({"type": "http.response.body", "body": b"data: one\n\n", "more_body": True})
-            await send({"type": "http.response.body", "body": b"data: two\n\n", "more_body": False})
-
-        policy = ShadowRequestPolicy(app, max_request_body_bytes=32)
-        sent, reads, _ = self.run_policy(
-            policy,
-            self.scope([(b"content-type", b"application/json"), (b"content-length", b"7")]),
-            [
-                {"type": "http.request", "body": b'{"x":', "more_body": True},
-                {"type": "http.request", "body": b"1}", "more_body": False},
-            ],
-            app,
-        )
-        self.assertEqual(observed, [b'{"x":1}'])
-        self.assertEqual(sent[0]["status"], 200)
-        self.assertEqual(sent[1]["body"], b"data: one\n\n")
-        self.assertEqual(sent[2]["body"], b"data: two\n\n")
-        self.assertGreaterEqual(reads, 2)
-
-    def test_conflicting_content_length_headers_are_rejected(self):
-        async def app(scope, receive, send):
-            self.fail("conflicting Content-Length reached LiteLLM")
-
-        policy = ShadowRequestPolicy(app, max_request_body_bytes=32)
-        sent, reads, _ = self.run_policy(
-            policy,
-            self.scope([(b"content-length", b"2"), (b"content-length", b"3")]),
-            [],
-            app,
-        )
-        self.assertEqual(sent[0]["status"], 400)
-        self.assertEqual(reads, 0)
+        app_called, sent = asyncio.run(run())
+        self.assertFalse(app_called)
+        self.assertEqual(self.status(sent), 408)
 
     def test_capacity_returns_503_without_forwarding_when_all_slots_are_busy(self):
         async def run():
             started = asyncio.Event()
             release = asyncio.Event()
             app_calls = 0
+            first_sent = []
+            second_sent = []
 
             async def app(scope, receive, send):
                 nonlocal app_calls
@@ -168,27 +217,21 @@ class ShadowRequestPolicyTests(unittest.TestCase):
                 max_concurrent_requests=1,
                 queue_timeout_seconds=0.01,
             )
-            first_messages = [{"type": "http.request", "body": b"{}", "more_body": False}]
-            first_sent = []
 
             async def first_receive():
-                return first_messages.pop(0) if first_messages else {"type": "http.disconnect"}
+                return {"type": "http.request", "body": b"{}", "more_body": False}
 
             async def first_send(message):
                 first_sent.append(message)
 
-            first_task = asyncio.create_task(policy(self.scope(), first_receive, first_send))
-            await started.wait()
-
-            second_messages = [{"type": "http.request", "body": b"{}", "more_body": False}]
-            second_sent = []
-
             async def second_receive():
-                return second_messages.pop(0) if second_messages else {"type": "http.disconnect"}
+                return {"type": "http.request", "body": b"{}", "more_body": False}
 
             async def second_send(message):
                 second_sent.append(message)
 
+            first_task = asyncio.create_task(policy(self.scope(), first_receive, first_send))
+            await started.wait()
             await policy(self.scope(), second_receive, second_send)
             release.set()
             await first_task
@@ -196,22 +239,24 @@ class ShadowRequestPolicyTests(unittest.TestCase):
 
         app_calls, first_sent, second_sent = asyncio.run(run())
         self.assertEqual(app_calls, 1)
-        self.assertEqual(first_sent[0]["status"], 200)
-        self.assertEqual(second_sent[0]["status"], 503)
+        self.assertEqual(self.status(first_sent), 200)
+        self.assertEqual(self.status(second_sent), 503)
 
-    def test_non_http_scope_is_passed_through(self):
-        called = []
+    def test_non_http_scope_passes_through(self):
+        sent = []
+        app_called = []
 
         async def app(scope, receive, send):
-            called.append(scope["type"])
+            app_called.append(scope["type"])
+            await send({"type": "websocket.accept"})
 
-        policy = ShadowRequestPolicy(app)
-
-        async def run():
-            await policy({"type": "lifespan"}, None, None)
-
-        asyncio.run(run())
-        self.assertEqual(called, ["lifespan"])
+        calls, _, _, _ = self.run_policy(
+            [],
+            scope=self.scope(scope_type="websocket"),
+            app=app,
+        )
+        self.assertEqual(calls, 1)
+        self.assertEqual(app_called, ["websocket"])
 
 
 if __name__ == "__main__":
