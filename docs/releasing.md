@@ -1,6 +1,6 @@
 # Releasing Shadow
 
-Shadow releases use npm Trusted Publishing (GitHub Actions OIDC) and npm staged publishing. The workflow never publishes directly or changes dist-tags. Python runtime dependencies are installed from the universal, hash-verified `requirements.lock` and wheel files only (`--only-binary=:all:`); supported releases must not silently execute dependency source-build hooks. Update that lock only after exercising the supported platforms.
+Shadow releases use npm Trusted Publishing (GitHub Actions OIDC) and npm staged publishing. The workflow never publishes directly or changes an already-published dist-tag by hand. It stages prereleases with the `beta` dist-tag and stable versions with `latest`; npm applies the selected tag only when a maintainer approves the staged package. Python runtime dependencies are installed from the universal, hash-verified `requirements.lock` and wheel files only (`--only-binary=:all:`); supported releases must not silently execute dependency source-build hooks. Update that lock only after exercising the supported platforms.
 
 ## Release checklist
 
@@ -12,9 +12,9 @@ Shadow releases use npm Trusted Publishing (GitHub Actions OIDC) and npm staged 
 6. Build the actual versioned tarball with `npm pack`, inspect its file list, install that tarball into a clean temporary npm prefix, and verify every installed CLI shim, package version, `--help`, and read-only `doctor`. In Linux CI, also run `node scripts/verify-packaged-web-shadow.mjs <installed-package>/bin/shadow.js` to exercise the installed dashboard, its real loopback socket, Host/Origin protections, secret filtering and GET/HEAD-only route policy. Do not install the package under test from the registry.
 7. Commit the release and push `main`. The reusable `.github/workflows/release-gates.yml` must pass on the release candidate before tagging: it repeats npm/Python advisory audits, third-party notice coverage, complete Node/Python suites, pinned LiteLLM catalog/provider/protocol tests, configuration validation and clean tarball/CLI/web diagnostics.
 8. Create and push the matching tag: `v<package-version>` (for example, `v1.0.0`).
-9. GitHub Actions runs `.github/workflows/publish.yml`, which calls the same release-gates workflow again and verifies that the tag matches `package.json`. Only after those gates pass does it call `npm stage publish` with OIDC.
-10. Review the staged package in npm, inspect its contents, and approve it with 2FA. The staged workflow does not have direct-publish or dist-tag permissions.
-11. Verify the live version and `latest` dist-tag after approval.
+9. GitHub Actions runs `.github/workflows/publish.yml`, which calls the same release-gates workflow again and verifies that the tag matches `package.json`. It stages prereleases with `npm stage publish --tag beta` and stable versions with `npm stage publish --tag latest`. npm requires an explicit tag for prerelease versions.
+10. Review the staged package in npm, inspect its contents, and approve it with 2FA. Staging is not public; the selected dist-tag is applied only after approval.
+11. Verify the live version and channel after approval. A beta should appear under `beta` while the stable `latest` tag remains on the last stable version.
 
 ## Legacy version update notice
 
@@ -44,5 +44,5 @@ The first successful staged publish from this workflow validates the trusted pub
 
 - Never add an npm write token to GitHub secrets for this workflow. OIDC is the authentication mechanism.
 - Do not add `npm publish`, `npm dist-tag`, or `NODE_AUTH_TOKEN` to the workflow.
-- Staging creates a review candidate only. A maintainer must approve it on npm with 2FA before it reaches the public registry.
+- Prerelease staging must use the explicit `beta` tag; stable staging uses `latest`. A maintainer still has to approve the staged package with 2FA before it reaches the registry.
 - Never publish a release tag until the package version, lockfile, tests, and contents have been reviewed.

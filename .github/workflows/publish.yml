@@ -39,4 +39,13 @@ jobs:
         run: npm install --global npm@latest
 
       - name: Submit package for npm staging
-        run: npm stage publish
+        shell: bash
+        run: |
+          PACKAGE_VERSION="$(node -p 'require("./package.json").version')"
+          if [[ "$PACKAGE_VERSION" == *-* ]]; then
+            echo "Staging prerelease $PACKAGE_VERSION with the beta dist-tag"
+            npm stage publish --tag beta
+          else
+            echo "Staging stable release $PACKAGE_VERSION with the latest dist-tag"
+            npm stage publish --tag latest
+          fi
