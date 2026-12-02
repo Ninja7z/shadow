@@ -11,6 +11,14 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
+    def test_current_package_version_has_a_changelog_section(self):
+        package = json.loads(PACKAGE.read_text(encoding="utf-8"))
+        changelog = CHANGELOG.read_text(encoding="utf-8")
+        version_heading = f"## [{package['version']}]"
+        self.assertIn("## [Unreleased]", changelog)
+        self.assertIn(version_heading, changelog)
+        self.assertIn("CHANGELOG.md", package["files"])
+
     def test_prereleases_are_staged_on_beta_not_latest(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn('if [[ "$PACKAGE_VERSION" == *-* ]]; then', workflow)
