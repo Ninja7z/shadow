@@ -127,6 +127,36 @@ class ShadowRequestPolicyTests(unittest.TestCase):
         self.assertEqual(reads, 2)
         self.assertEqual(self.status(sent), 400)
 
+    def test_request_trailers_must_follow_a_complete_body_that_declared_them(self):
+        cases = (
+            [
+                {"type": "http.request", "body": b"partial", "more_body": True},
+                {"type": "http.request.trailers", "headers": [], "more_trailers": False},
+            ],
+            [
+                {"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": True},
+                {"type": "http.request", "body": b"extra", "more_body": False},
+            ],
+        )
+        for messages in cases:
+            with self.subTest(messages=messages):
+                calls, reads, _, sent = self.run_policy(messages)
+                self.assertEqual(calls, 0)
+                self.assertEqual(self.status(sent), 400)
+
+    def test_malformed_asgi_message_and_non_boolean_completion_flags_are_rejected(self):
+        cases = (
+            [None],
+            [{"type": 123}],
+            [{"type": "http.request", "body": b"{}", "more_body": "false"}],
+            [{"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": "false"}],
+        )
+        for messages in cases:
+            with self.subTest(messages=messages):
+                calls, reads, _, sent = self.run_policy(messages)
+                self.assertEqual(calls, 0)
+                self.assertEqual(self.status(sent), 400)
+
     def test_request_trailer_message_count_is_bounded(self):
         messages = [
             {"type": "http.request", "body": b"{}", "more_body": False, "more_trailers": True}
@@ -212,11 +242,20 @@ class ShadowRequestPolicyTests(unittest.TestCase):
             ("/v1/files/file-123", "DELETE"),
             ("/files", "GET"),
             ("/openai/v1/files", "GET"),
+            ("/anthropic/v1/files/file-123/content", "GET"),
             ("/azure/openai/files", "DELETE"),
             ("/v1/batches", "POST"),
             ("/openai/v1/batches/batch-123", "GET"),
+            ("/anthropic/v1/batches/batch-123/cancel", "POST"),
             ("/v1/skills", "GET"),
             ("/v1/skills/skill-123/archive", "GET"),
+            ("/anthropic/v1/skills", "GET"),
+            ("/guardrails", "POST"),
+            ("/guardrails/test_custom_code", "POST"),
+            ("/v2/guardrails/list", "GET"),
+            ("/guardrails/register", "POST"),
+            ("/guardrails/apply_guardrail", "POST"),
+            ("/apply_guardrail", "POST"),
             ("/.well-known/agent-skills/index.json", "GET"),
             ("/.well-known/skills/index.json", "GET"),
             ("/skill-hub/skills", "GET"),

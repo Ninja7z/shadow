@@ -36,6 +36,8 @@ _UNSUPPORTED_ROUTE_PREFIXES = (
     ("batches",),
     ("skills",),
     ("skill-hub",),
+    ("guardrails",),
+    ("apply_guardrail",),
     ("v1", "files"),
     ("v1", "batches"),
     ("v1", "skills"),
@@ -46,11 +48,11 @@ _UNSUPPORTED_ROUTE_PREFIXES = (
 
 
 def is_unsupported_resource_path(path: str) -> bool:
-    """Keep LiteLLM file, batch and skill resources outside Shadow's inference API."""
+    """Keep LiteLLM file, batch, skill and guardrail admin APIs outside inference."""
     parts = tuple(part for part in path.split("/") if part)
     for prefix in _UNSUPPORTED_ROUTE_PREFIXES:
         width = len(prefix)
-        if width == 1 and parts[:1] == prefix:
+        if width == 1 and any(part == prefix[0] for part in parts):
             return True
         if width > 1 and any(
             parts[index : index + width] == prefix
@@ -189,6 +191,7 @@ class ShadowRequestPolicy:
         trailing_messages: list[dict[str, Any]] = []
         body_chunks = 0
         total_bytes = 0
+        body_complete = False
         expects_trailers = False
         trailer_messages = 0
         trailer_bytes = 0
@@ -222,12 +225,41 @@ class ShadowRequestPolicy:
                     )
                     return
 
-                message_type = message.get("type")
+                if not isinstance(message, dict) or not isinstance(message.get("type"), str):
+                    await self._reject(
+                        scope,
+                        send,
+                        400,
+                        "invalid_asgi_request_message",
+                        "Shadow received a malformed ASGI request message.",
+                    )
+                    return
+                message_type = message["type"]
                 if message_type == "http.disconnect":
                     disconnected = True
                     break
 
                 if message_type == "http.request":
+                    if body_complete:
+                        await self._reject(
+                            scope,
+                            send,
+                            400,
+                            "unexpected_request_message",
+                            "Shadow received a body fragment after the request body was complete.",
+                        )
+                        return
+                    more_body = message.get("more_body", False)
+                    more_trailers = message.get("more_trailers", False)
+                    if not isinstance(more_body, bool) or not isinstance(more_trailers, bool):
+                        await self._reject(
+                            scope,
+                            send,
+                            400,
+                            "invalid_asgi_request_message",
+                            "ASGI request completion flags must be booleans.",
+                        )
+                        return
                     body_chunks += 1
                     if body_chunks > self.max_request_body_chunks:
                         await self._reject(
@@ -255,13 +287,24 @@ class ShadowRequestPolicy:
                         return
                     body_buffer.extend(chunk)
 
-                    if not message.get("more_body", False):
-                        expects_trailers = bool(message.get("more_trailers", False))
+                    if not more_body:
+                        body_complete = True
+                        expects_trailers = more_trailers
                         if not expects_trailers:
                             break
                     continue
 
                 if message_type == "http.request.trailers":
+                    more_trailers = message.get("more_trailers", False)
+                    if not body_complete or not expects_trailers or not isinstance(more_trailers, bool):
+                        await self._reject(
+                            scope,
+                            send,
+                            400,
+                            "invalid_request_trailers",
+                            "Request trailers must follow a complete body that declared trailers.",
+                        )
+                        return
                     trailer_messages += 1
                     trailer_headers = []
                     trailer_headers_too_many = False
@@ -320,7 +363,7 @@ class ShadowRequestPolicy:
                     replay_trailers = dict(message)
                     replay_trailers["headers"] = trailer_headers
                     trailing_messages.append(replay_trailers)
-                    if not message.get("more_trailers", False):
+                    if not more_trailers:
                         break
                     continue
 

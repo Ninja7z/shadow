@@ -353,11 +353,20 @@ class ProviderProtocolEndToEndTests(unittest.TestCase):
         # contract. Reject every operation before LiteLLM auth, storage or provider routing.
         unsupported_resources = (
             ("/v1/files", "GET"),
+            ("/openai/v1/files", "GET"),
+            ("/anthropic/v1/files/file-123/content", "GET"),
             ("/v1/files/file-123", "DELETE"),
             ("/v1/files/file-123/content", "GET"),
             ("/v1/batches", "POST"),
+            ("/openai/v1/batches", "POST"),
+            ("/anthropic/v1/batches/batch-123/cancel", "POST"),
             ("/v1/skills", "GET"),
+            ("/anthropic/v1/skills", "GET"),
             ("/v1/skills/skill-123/archive", "GET"),
+            ("/skill-hub/skills", "GET"),
+            ("/guardrails/test_custom_code", "POST"),
+            ("/v2/guardrails/list", "GET"),
+            ("/apply_guardrail", "POST"),
             ("/.well-known/agent-skills/index.json", "GET"),
         )
         for path, method in unsupported_resources:

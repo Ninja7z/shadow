@@ -742,6 +742,17 @@ def unsupported_external_integrations(config, environment):
     # Normalize older configs so an omitted key cannot change behavior across LiteLLM upgrades.
     litellm_settings["public_skills_index"] = False
 
+    # LiteLLM 1.111.0 reads guardrails from the top-level config (not only
+    # litellm_settings) and initializes custom guardrail callbacks from it.
+    # This is a code-execution extension point and is outside Shadow's contract.
+    top_level_guardrails = config.get("guardrails")
+    if top_level_guardrails not in (None, "", [], {}):
+        return (
+            "O Shadow não permite guardrails no nível principal do LiteLLM. "
+            "Essa seção pode inicializar callbacks e código Python customizado; "
+            "remova a chave guardrails do YAML."
+        )
+
     blocked_settings = (
         "callbacks",
         "success_callback",

@@ -301,6 +301,24 @@ router_settings:
         starter = yaml.safe_load(shadow.STARTER.read_text(encoding="utf-8"))
         self.assertIs(starter["general_settings"]["password_policy_check_breached_passwords"], False)
 
+    def test_runtime_guard_rejects_top_level_custom_guardrails(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["guardrails"] = [
+            {
+                "guardrail_name": "custom-code",
+                "litellm_params": {"guardrail": "custom_code", "mode": "pre_call", "custom_code": "def apply_guardrail(*args): return allow()"},
+            }
+        ]
+        reason = shadow.unsupported_external_integrations(config, {})
+        self.assertIsNotNone(reason)
+        self.assertIn("guardrails no nível principal", reason)
+
+    def test_runtime_guard_allows_absent_or_empty_top_level_guardrails(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        self.assertIsNone(shadow.unsupported_external_integrations(config, {}))
+        config["guardrails"] = []
+        self.assertIsNone(shadow.unsupported_external_integrations(config, {}))
+
     def test_generated_config_disables_public_agent_skills_index(self):
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
         self.assertIs(config["litellm_settings"]["public_skills_index"], False)

@@ -8,8 +8,9 @@ All notable changes to Shadow Gateway are documented here. Entries summarize use
 
 - Add an ASGI request boundary in front of LiteLLM: reject multipart uploads before the parser, reject compressed request bodies, cap JSON/request bodies at 32 MiB and 8,192 chunks, coalesce buffered input, and bound concurrent request processing. This keeps file-upload/parser endpoints outside Shadow's supported local gateway surface while preserving JSON inference and streamed responses.
 - Validate `Content-Length` as decimal ASCII digits (with only outer HTTP whitespace), reject duplicate length headers, and reject signs, underscores, embedded whitespace and oversized decimal strings before integer conversion.
-- Bound optional ASGI request trailers to 16 messages, 128 fields per message and 64 KiB total; reject malformed body/trailer frames and unknown HTTP receive-message types instead of buffering them.
-- Block LiteLLM file, batch and skill resource routes before authentication or provider routing; keep the unauthenticated public Agent Skills index disabled in generated and legacy configs.
+- Bound optional ASGI request trailers to 16 messages, 128 fields per message and 64 KiB total; enforce body/trailer state ordering, validate ASGI completion flags and reject malformed frames instead of buffering them.
+- Block LiteLLM file, batch and skill resource routes before authentication or provider routing, including provider-prefixed paths; keep the unauthenticated public Agent Skills index disabled in generated and legacy configs.
+- Reject LiteLLM's top-level custom guardrail configuration and block guardrail administration/test routes, including the custom-code execution test endpoint.
 - Remove the unpinned network `pip` self-upgrade from the no-`uv` fallback; bootstrap pip from Python's bundled `ensurepip` wheel before the hash-verified, wheel-only runtime install.
 - Pin CI bootstrap tooling to the same uv version as the installer and the exact PyYAML version in the runtime lock; pin the staged publisher to npm CLI 12.2.3 and disable install scripts for the CLI bootstrap.
 - Validate all GitHub Actions workflow YAML files in the Python test suite and keep bootstrap commands in block scalars so option strings containing colons cannot invalidate a workflow.
