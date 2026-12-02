@@ -420,6 +420,13 @@ def protect_existing_yaml_private(path):
 def build_config(values):
     import yaml
     cfg = yaml.safe_load(STARTER.read_text(encoding="utf-8"))
+    general_settings = cfg.setdefault("general_settings", {})
+    if not isinstance(general_settings, dict):
+        raise ValueError("The Shadow starter config must define general_settings as a YAML map.")
+    # The supported Shadow deployment uses one master key and no DB-backed user
+    # password lifecycle. Do not allow LiteLLM's optional HIBP request to create
+    # an unexpected outbound request when that unsupported route is reached.
+    general_settings["password_policy_check_breached_passwords"] = False
     local_model = values.get("SHADOW_OLLAMA_MODEL")
     if local_model:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]*", local_model):
@@ -737,6 +744,15 @@ def unsupported_external_integrations(config, environment):
     general_settings = config.get("general_settings", {})
     if not isinstance(general_settings, dict):
         return "O Shadow exige general_settings como um mapa YAML."
+    breach_check = general_settings.get("password_policy_check_breached_passwords", False)
+    if breach_check is not False:
+        return (
+            "O Shadow desativa a consulta externa HIBP de senhas comprometidas. "
+            "O Gateway usa autenticação por master key e não oferece gestão de senhas "
+            "de usuários via banco; mantenha general_settings.password_policy_check_breached_passwords=false."
+        )
+    # Normalize legacy configs that predate this explicit privacy default.
+    general_settings["password_policy_check_breached_passwords"] = False
     if general_settings.get("alerting") not in (None, "", [], {}):
         return (
             "O Shadow não habilita destinos externos de alerting do LiteLLM. "

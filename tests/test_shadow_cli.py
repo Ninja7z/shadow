@@ -296,6 +296,25 @@ router_settings:
             self.assertNotIn("team_id", deployment.get("model_info", {}))
         self.assertIsNone(shadow.unsupported_authorization_config(config, {}))
 
+    def test_generated_config_disables_external_hibp_password_lookups(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        self.assertIs(config["general_settings"]["password_policy_check_breached_passwords"], False)
+        self.assertIsNone(shadow.unsupported_external_integrations(config, {}))
+
+    def test_runtime_guard_rejects_reenabled_hibp_password_lookups(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["general_settings"]["password_policy_check_breached_passwords"] = True
+        reason = shadow.unsupported_external_integrations(config, {})
+        self.assertIsNotNone(reason)
+        self.assertIn("consulta externa HIBP", reason)
+        self.assertIn("password_policy_check_breached_passwords=false", reason)
+
+    def test_runtime_guard_normalizes_legacy_config_missing_hibp_setting(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        config["general_settings"].pop("password_policy_check_breached_passwords")
+        self.assertIsNone(shadow.unsupported_external_integrations(config, {}))
+        self.assertIs(config["general_settings"]["password_policy_check_breached_passwords"], False)
+
     def test_runtime_guard_rejects_nonempty_model_access_groups(self):
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
         config["model_list"][0]["model_info"] = {"access_groups": ["team-a"]}
