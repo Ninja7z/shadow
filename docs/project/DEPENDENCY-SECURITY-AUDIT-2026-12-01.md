@@ -27,3 +27,13 @@ No advisory suppression or scanner exception was added. The dependency is upgrad
 - Local third-party notice validation passed after the version update.
 - Local `pip-audit` was attempted, but the LiveUSB host did not receive a response from the external advisory service within the session; that local attempt was terminated. Do not treat it as a pass.
 - The updated lock must pass the fresh GitHub dependency-audit and release-gates workflows before this remediation is considered verified. No npm package version, tag or dist-tag is changed by this dependency fix.
+
+## Post-remediation verification — 2026-12-01
+
+The fixed `semver==3.1.3` lock has now passed the fresh GitHub security and release gates on current `main` commit `300ad915d72e8ef319612231299f34bcf38731c4`:
+
+- Dependency security audit run [#95](https://github.com/Ninja7z/shadow/actions/runs/46742435345): **success**. The npm production audit, Python core + optional-audio audit, and third-party notice/lock checks all completed successfully.
+- Release candidate gates run [#74](https://github.com/Ninja7z/shadow/actions/runs/46742435517): **success**. This includes fresh npm/Python audits, hash-locked runtime creation, Python and Node regression suites, provider/protocol checks, npm tarball build, and installation/verification of that tarball.
+- The local `npm audit --omit=dev --audit-level=low --offline` also reports zero vulnerabilities; this offline result is supplemental and is not substituted for the successful CI audit.
+
+The earlier failed audit run remains historical evidence of the original `semver==3.1.2` advisory. The current locked dependency is `3.1.3`; no advisory suppression was added. This verifies the dependency-audit gate for the current commit, but it does **not** close any of the separate 911 Socket alert keys in the raw Socket register.

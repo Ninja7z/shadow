@@ -38,3 +38,15 @@ Workflow run: [46342234807](https://github.com/Ninja7z/shadow/actions/runs/46342
 | macOS | 5/5 | 7 | PASS |
 
 All three runners also passed the 8 launcher unit tests. Windows confirmed that the isolated OpenCode helper process was stopped before temporary-directory cleanup. The mock remains protocol/auth/streaming contract coverage only; it does not prove live-provider availability, inference quality or every provider/model combination.
+
+## Latest cross-platform result — 2026-12-01
+
+Workflow run: [46742435343](https://github.com/Ninja7z/shadow/actions/runs/46742435343), current `main` commit `300ad915d72e8ef319612231299f34bcf38731c4`, retry attempt 2.
+
+| Runner | Client coverage | Result |
+| --- | ---: | --- |
+| Ubuntu 24.04 | 5/5 | PASS |
+| Windows Server 2022 | 5/5 | PASS |
+| macOS | 5/5 | PASS |
+
+The first attempt's macOS job was cancelled during runner initialization before any step ran; this was not a test failure. Only that cancelled job was rerun. On retry, macOS completed setup, installed the pinned Aider CLI, passed launcher tests and passed the full five-client protocol mock. The retry completed successfully without rerunning the already-green Linux or Windows jobs.
