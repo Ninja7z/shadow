@@ -38,6 +38,29 @@ _UNSUPPORTED_ROUTE_PREFIXES = (
     ("skill-hub",),
     ("guardrails",),
     ("apply_guardrail",),
+    ("mcp",),
+    ("mcp-rest",),
+    ("oauth",),
+    ("authorize",),
+    ("token",),
+    ("callback",),
+    ("register",),
+    ("revoke",),
+    ("introspect",),
+    (".well-known",),
+    ("agents",),
+    ("agent",),
+    ("a2a",),
+    ("vector_stores",),
+    ("vector_store",),
+    ("indexes",),
+    ("tool",),
+    ("tools",),
+    ("search_tools",),
+    ("policies",),
+    ("policy",),
+    ("test_policies_and_guardrails",),
+    ("realtime",),
     ("v1", "files"),
     ("v1", "batches"),
     ("v1", "skills"),
@@ -91,7 +114,14 @@ class ShadowRequestPolicy:
         self._body_slots = asyncio.Semaphore(max_concurrent_requests)
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope.get("type") != "http":
+        scope_type = scope.get("type")
+        if scope_type == "websocket":
+            if is_unsupported_resource_path(scope.get("path", "")):
+                await send({"type": "websocket.close", "code": 1008})
+                return
+            await self.app(scope, receive, send)
+            return
+        if scope_type != "http":
             await self.app(scope, receive, send)
             return
 
@@ -119,7 +149,7 @@ class ShadowRequestPolicy:
                 send,
                 404,
                 "unsupported_endpoint",
-                "File, batch and skill resource endpoints are not part of Shadow's supported inference API.",
+                "Administrative, orchestration and resource endpoints are not part of Shadow's supported inference API.",
             )
             return
 

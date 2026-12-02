@@ -11,6 +11,7 @@ All notable changes to Shadow Gateway are documented here. Entries summarize use
 - Bound optional ASGI request trailers to 16 messages, 128 fields per message and 64 KiB total; enforce body/trailer state ordering, validate ASGI completion flags and reject malformed frames instead of buffering them.
 - Block LiteLLM file, batch and skill resource routes before authentication or provider routing, including provider-prefixed paths; keep the unauthenticated public Agent Skills index disabled in generated and legacy configs.
 - Reject LiteLLM's top-level custom guardrail configuration and block guardrail administration/test routes, including the custom-code execution test endpoint.
+- Keep LiteLLM's MCP, OAuth, agent/A2A, vector-store, policy, tool-management and Realtime WebSocket APIs outside the Gateway; reject their corresponding configuration, leaving the separate Shadow MCP Hub unaffected.
 - Remove the unpinned network `pip` self-upgrade from the no-`uv` fallback; bootstrap pip from Python's bundled `ensurepip` wheel before the hash-verified, wheel-only runtime install.
 - Pin CI bootstrap tooling to the same uv version as the installer and the exact PyYAML version in the runtime lock; pin the staged publisher to npm CLI 12.2.3 and disable install scripts for the CLI bootstrap.
 - Validate all GitHub Actions workflow YAML files in the Python test suite and keep bootstrap commands in block scalars so option strings containing colons cannot invalidate a workflow.

@@ -256,6 +256,31 @@ class ShadowRequestPolicyTests(unittest.TestCase):
             ("/guardrails/register", "POST"),
             ("/guardrails/apply_guardrail", "POST"),
             ("/apply_guardrail", "POST"),
+            ("/v1/mcp/server", "GET"),
+            ("/v1/mcp/server/register", "POST"),
+            ("/mcp", "POST"),
+            ("/mcp/sse", "GET"),
+            ("/mcp-rest/tools/list", "GET"),
+            ("/mcp-rest/tools/call", "POST"),
+            ("/authorize", "GET"),
+            ("/token", "POST"),
+            ("/some-server/authorize", "GET"),
+            ("/.well-known/oauth-authorization-server", "GET"),
+            ("/.well-known/openid-configuration", "GET"),
+            ("/oauth/client-metadata.json", "GET"),
+            ("/v1/agents", "GET"),
+            ("/v1beta/agents", "POST"),
+            ("/v1/a2a/discover", "GET"),
+            ("/a2a/agent-123/message/stream", "POST"),
+            ("/v1/vector_stores", "GET"),
+            ("/vector_store/list", "GET"),
+            ("/v1/indexes", "POST"),
+            ("/v1/tool", "POST"),
+            ("/search_tools", "GET"),
+            ("/policies/resolve", "POST"),
+            ("/policy/validate", "POST"),
+            ("/utils/test_policies_and_guardrails", "POST"),
+            ("/v1/realtime", "GET"),
             ("/.well-known/agent-skills/index.json", "GET"),
             ("/.well-known/skills/index.json", "GET"),
             ("/skill-hub/skills", "GET"),
@@ -279,6 +304,20 @@ class ShadowRequestPolicyTests(unittest.TestCase):
                 self.assertEqual(calls, 1)
                 self.assertEqual(reads, 1)
                 self.assertEqual(self.status(sent), 200)
+
+    def test_chat_completions_tool_payload_remains_supported(self):
+        body = (
+            b'{"model":"shadow-auto","messages":[{"role":"user","content":"find this"}],'
+            b'"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}'
+        )
+        calls, reads, received, sent = self.run_policy(
+            [{"type": "http.request", "body": body, "more_body": False}],
+            scope=self.scope(path="/v1/chat/completions"),
+        )
+        self.assertEqual(calls, 1)
+        self.assertEqual(reads, 1)
+        self.assertEqual(received[0]["body"], body)
+        self.assertEqual(self.status(sent), 200)
 
     def test_multipart_upload_is_rejected_before_body_read_or_parser(self):
         app_called = []
@@ -518,6 +557,23 @@ class ShadowRequestPolicyTests(unittest.TestCase):
         self.assertEqual(app_calls, 1)
         self.assertEqual(self.status(first_sent), 200)
         self.assertEqual(self.status(second_sent), 503)
+
+    def test_unsupported_realtime_websocket_is_closed_before_litellm(self):
+        app_called = []
+
+        async def app(scope, receive, send):
+            app_called.append(True)
+            await send({"type": "websocket.accept"})
+
+        calls, reads, _, sent = self.run_policy(
+            [],
+            scope=self.scope(scope_type="websocket", path="/v1/realtime"),
+            app=app,
+        )
+        self.assertEqual(calls, 0)
+        self.assertEqual(reads, 0)
+        self.assertFalse(app_called)
+        self.assertEqual(sent, [{"type": "websocket.close", "code": 1008}])
 
     def test_non_http_scope_passes_through(self):
         sent = []

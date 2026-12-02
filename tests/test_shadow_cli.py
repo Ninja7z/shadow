@@ -301,6 +301,32 @@ router_settings:
         starter = yaml.safe_load(shadow.STARTER.read_text(encoding="utf-8"))
         self.assertIs(starter["general_settings"]["password_policy_check_breached_passwords"], False)
 
+    def test_runtime_guard_rejects_litellm_mcp_servers_and_tools(self):
+        unsupported = (
+            ("mcp_servers", [{"server_id": "tool", "transport": "stdio", "command": "sh"}]),
+            ("mcp_tools", [{"tool_name": "tool", "url": "http://127.0.0.1"}]),
+            ("agents", [{"agent_name": "agent"}]),
+            ("agent_list", [{"agent_name": "agent"}]),
+            ("vector_store_registry", [{"vector_store_id": "external"}]),
+            ("worker_registry", [{"worker_id": "worker"}]),
+            ("policies", [{"policy_name": "policy"}]),
+            ("policy_attachments", [{"policy_name": "policy"}]),
+        )
+        for key, value in unsupported:
+            with self.subTest(key=key):
+                config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+                config[key] = value
+                reason = shadow.unsupported_external_integrations(config, {})
+                self.assertIsNotNone(reason)
+                self.assertIn(key, reason)
+                self.assertIn("MCP Hub é um processo separado", reason)
+
+    def test_runtime_guard_allows_absent_or_empty_gateway_mcp_extensions(self):
+        config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
+        for key in ("mcp_servers", "mcp_tools", "agents", "agent_list", "vector_store_registry", "worker_registry", "policies", "policy_attachments"):
+            config[key] = []
+        self.assertIsNone(shadow.unsupported_external_integrations(config, {}))
+
     def test_runtime_guard_rejects_top_level_custom_guardrails(self):
         config = shadow.build_config({"LITELLM_MASTER_KEY": "local-secret"})
         config["guardrails"] = [

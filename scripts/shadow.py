@@ -742,6 +742,23 @@ def unsupported_external_integrations(config, environment):
     # Normalize older configs so an omitted key cannot change behavior across LiteLLM upgrades.
     litellm_settings["public_skills_index"] = False
 
+    unsupported_top_level = {
+        "mcp_servers": "servidores MCP que podem abrir processos stdio ou conexões externas",
+        "mcp_tools": "ferramentas MCP externas",
+        "agents": "orquestração de agentes",
+        "agent_list": "orquestração de agentes",
+        "vector_store_registry": "integrações externas de vector stores",
+        "worker_registry": "registro de workers externos",
+        "policies": "políticas dinâmicas do proxy",
+        "policy_attachments": "anexos dinâmicos de políticas",
+    }
+    for key, description in unsupported_top_level.items():
+        if config.get(key) not in (None, "", [], {}):
+            return (
+                f"O Shadow Gateway não permite {description} na configuração LiteLLM ({key}). "
+                "O MCP Hub é um processo separado e usa a sua própria configuração."
+            )
+
     # LiteLLM 1.111.0 reads guardrails from the top-level config (not only
     # litellm_settings) and initializes custom guardrail callbacks from it.
     # This is a code-execution extension point and is outside Shadow's contract.
@@ -761,6 +778,8 @@ def unsupported_external_integrations(config, environment):
         "post_call_rules",
         "guardrails",
         "custom_provider_map",
+        "mcp_aliases",
+        "public_mcp_servers",
     )
     for key in blocked_settings:
         value = litellm_settings.get(key)
