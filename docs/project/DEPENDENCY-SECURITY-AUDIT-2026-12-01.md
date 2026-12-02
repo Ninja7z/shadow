@@ -37,3 +37,11 @@ The fixed `semver==3.1.3` lock has now passed the fresh GitHub security and rele
 - The local `npm audit --omit=dev --audit-level=low --offline` also reports zero vulnerabilities; this offline result is supplemental and is not substituted for the successful CI audit.
 
 The earlier failed audit run remains historical evidence of the original `semver==3.1.2` advisory. The current locked dependency is `3.1.3`; no advisory suppression was added. This verifies the dependency-audit gate for the current commit, but it does **not** close any of the separate 911 Socket alert keys in the raw Socket register.
+
+## Bootstrap fallback hardening — 2026-12-02
+
+The no-`uv` runtime provisioning fallback no longer runs `pip install --upgrade pip` against the live package index. It now invokes `python -m ensurepip --upgrade`, using the pip wheel bundled with the same Python installation, then installs `requirements.lock` with `--require-hashes --only-binary=:all:`. This removes the only unpinned network package installation found in the supported runtime setup path while preserving a fallback for systems without the managed `uv` binary. The regression test asserts the exact `ensurepip` command and the subsequent hash/wheel constraints. CI-only installation of test tools (PyYAML and `uv`) remains separate from the shipped runtime installer.
+
+## CI bootstrap tooling pins — 2026-12-02
+
+The six GitHub Actions workflows that install Python tooling now pin uv==0.13.9, matching UV_VERSION and the installer-script SHA-256 pins in src/installer.js. The three platform workflows also install PyYAML==6.0.4, matching requirements.lock. Both tools are installed with --only-binary=:all: --no-deps, preventing source builds and incidental dependency resolution during CI bootstrap. The staged npm publisher uses npm CLI 12.2.3 instead of npm@latest and skips package install scripts while bootstrapping the publisher. tests/test_ci_tool_pins.py and tests/test_release_workflow.py guard these alignments so future toolchain updates are deliberate.

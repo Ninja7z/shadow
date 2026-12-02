@@ -1041,6 +1041,30 @@ class RuntimeProvisioningTests(unittest.TestCase):
     def test_pip_fallback_core_lock_install_requires_wheels_and_hashes(self):
         self._assert_core_install_is_wheel_only(None)
 
+    def test_pip_fallback_uses_bundled_ensurepip_without_network_upgrade(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            requirements = root / "requirements.lock"
+            requirements.write_text("litellm==1.111.0\n", encoding="utf-8")
+            venv = root / ".venv"
+            python_path = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+            with patch.object(shadow, "ROOT", root), \
+                 patch.object(shadow, "VENV", venv), \
+                 patch.object(shadow, "pybin", return_value=python_path), \
+                 patch.object(shadow, "private_path_exists", return_value=True), \
+                 patch.object(shadow.shutil, "which", return_value=None), \
+                 patch.object(shadow.subprocess, "run") as run:
+                shadow.ensure_venv()
+
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertEqual(commands[0], [str(python_path), "-m", "ensurepip", "--upgrade"])
+            self.assertEqual(len(commands), 2)
+            self.assertNotIn("--upgrade", commands[1])
+            self.assertIn("--require-hashes", commands[1])
+            self.assertIn("--only-binary=:all:", commands[1])
+            self.assertIn(str(requirements), commands[1])
+
 
 class InstallRootResolutionTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "Symlink creation may require Windows Developer Mode or elevation.")

@@ -50,6 +50,11 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("SHADOW_LITELLM_RUNNER: scripts/shadow_litellm.py", workflow)
         self.assertNotIn("SHADOW_LITELLM_EXECUTABLE:", workflow)
 
+    def test_publisher_uses_a_pinned_npm_cli_without_install_scripts(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("npm install --global --ignore-scripts npm@12.2.3", workflow)
+        self.assertNotIn("npm@latest", workflow)
+
     def test_stage_only_workflow_keeps_manual_approval_boundary(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("npm stage publish", workflow)

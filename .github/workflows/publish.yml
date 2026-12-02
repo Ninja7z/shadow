@@ -36,7 +36,7 @@ jobs:
           package-manager-cache: false
 
       - name: Use npm with staged publishing and OIDC support
-        run: npm install --global npm@latest
+        run: npm install --global --ignore-scripts npm@12.2.3
 
       - name: Submit package for npm staging
         shell: bash

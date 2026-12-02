@@ -592,7 +592,9 @@ def ensure_venv():
     if uv:
         subprocess.run([uv, "pip", "install", "--require-hashes", "--only-binary=:all:", "--python", str(pybin()), "-r", str(requirements)], check=True)
     else:
-        subprocess.run([str(pybin()), "-m", "pip", "install", "--upgrade", "--only-binary=:all:", "pip"], check=True)
+        # Restore pip only from the wheel bundled with this Python installation.
+        # Do not fetch an unpinned pip upgrade from the network in the fallback path.
+        subprocess.run([str(pybin()), "-m", "ensurepip", "--upgrade"], check=True)
         subprocess.run([str(pybin()), "-m", "pip", "install", "--require-hashes", "--only-binary=:all:", "-r", str(requirements)], check=True)
 
 
