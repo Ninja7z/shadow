@@ -49,4 +49,4 @@ jobs:
           python -m pip install --disable-pip-version-check --only-binary=:all: --no-deps "uv==0.13.9"
 
       - name: Audit Python core and optional audio locks
-        run: uvx --from pip-audit pip-audit -r requirements.lock -r requirements-audio.lock --progress-spinner off
+        run: uvx --from "pip-audit==2.10.1" pip-audit -r requirements.lock -r requirements-audio.lock --progress-spinner off

@@ -49,3 +49,8 @@ The six GitHub Actions workflows that install Python tooling now pin uv==0.13.9,
 ## Immutable GitHub Actions and automated update review — 2026-12-02
 
 All third-party `uses:` references in the eight workflows are now aligned on the reviewed Actions v6 runtime and pinned to the 40-character commit SHA resolved from the official action tag (the `v6` tag remains in a YAML comment for review). This removes the remaining v4/v5 runtime drift without moving to the newer v7 major during this stabilization pass. `.github/dependabot.yml` now checks `github-actions` and npm dependencies weekly and opens reviewable pull requests (maximum five per ecosystem); no auto-merge or automatic deployment is configured. `tests/test_ci_tool_pins.py` rejects mutable action tags and verifies the Dependabot update scope.
+
+
+## Dependency auditor toolchain pin — 2026-12-02
+
+The Python audit command previously resolved the `pip-audit` executable without an exact version. Both `.github/workflows/dependency-audit.yml` and `.github/workflows/release-gates.yml` now invoke `pip-audit==2.10.1` through the already pinned `uv==0.13.9` bootstrap. This is the current published PyPI release reviewed for this stabilization pass. `tests/test_ci_tool_pins.py` now rejects an unpinned auditor invocation. This pins the audit tool itself; it does not replace the successful advisory scan or imply that dependency findings are closed.

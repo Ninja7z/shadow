@@ -1,0 +1,41 @@
+# Shadow Gateway 0.4.0 release audit — 2026-12-02
+
+## Scope and baseline
+
+- Repository: `Ninja7z/shadow`; branch `main`; audited baseline `e0e40f3fff39e1978148e092fe957a8076347b32`.
+- Working tree was clean at audit start and matched `origin/main`. No branch, Gateway restart or runtime rebuild was used.
+- Current package version remains `0.4.0-beta.1`; no stable tag or npm publication was created during this audit.
+
+## Phase 1 — audit evidence
+
+- All seven GitHub Actions workflows for `e0e40f3` completed successfully: Linux, macOS, Windows, client compatibility E2E, provider/protocol E2E, dependency security audit and release candidate gates.
+- The latest full local verification recorded for this tree is 245 Python tests and 105 Node tests passing. The release-gate workflow also verifies hash-locked, wheel-only runtime installation, third-party notice inventory, provider routes, protocol bridges and the installed npm tarball.
+- The supported request path has a Shadow ASGI boundary before LiteLLM parsing/authentication: multipart and compressed bodies are rejected; JSON bodies are capped at 32 MiB and 8,192 chunks; concurrent request buffering is bounded; unsupported file, batch, skill, guardrail, MCP, OAuth, agent/A2A, vector-store, policy, tool and Realtime routes are blocked. The review is specific to the supported Shadow start path and does not claim the entire upstream LiteLLM package is vulnerability-free.
+- npm production audit and Python core/optional-audio advisory audit passed in GitHub Actions. The known `semver==3.1.2` advisory is fixed at `3.1.3`; no suppression was added.
+
+## Phase 2 — findings and release analysis
+
+Current Socket export (`2026-11-30`, reconciled `2026-12-01`): 2,770 package records, 116 package identities, 8,127 alert occurrences and 911 unique alert keys. Severity fields contain 633 low and 278 middle; no high/critical severity values appear in this export. The nested `gptAnomaly` risk field reports `medium` while the corresponding raw severity field says `low`; both values remain preserved. All 911 raw rows remain `OPEN` and carry organization-policy `ignore`; neither value means remediation.
+
+| Group | Keys | Evidence state |
+|---|---:|---|
+| Potential vulnerabilities | 47 | Per-key source-signature/call-path crosswalk; upstream capabilities remain open, with supported-path mitigations documented |
+| AI security/anomaly | 322 | Per-key source/reachability crosswalks; one upstream Hugging Face CLI path-traversal residual remains outside the Gateway request path |
+| License categories | 57 | Exact package/version joins to `THIRD_PARTY_NOTICES.md`; terms/artifact review is still pending |
+| Other behavior/capability | 485 | Dependency scope and partial source crosswalks; not all findings have source-level reachability dispositions |
+
+For the 303 execution-related keys across `shellAccess`, `usesEval`, `envVars`, `filesystemAccess`, `networkAccess`, `installScripts` and `hasNativeCode`, only 100 have source locations in the current evidence index; 203 lack a source path. In particular, 47 of 51 `shellAccess` keys have no source location. The 177 `urlStrings` keys also have no source location; URL strings are not evidence of observed network requests. The five `gptDidYouMean` keys have package ancestry/provenance notes but remain open.
+
+The exact `huggingface_hub==2.4.0` cached source shows `hf skills add/update` joining bucket-provided relative paths under an install directory without a final containment check. Shadow does not invoke this helper from its Gateway request path; it remains an upstream CLI residual and is not marked fixed or false positive.
+
+## Phase 3 — correction and disposition
+
+- Pinned `pip-audit==2.10.1` in both dependency-audit and release-gates workflows; added a regression test so the auditor cannot silently float.
+- Updated `CHANGELOG.md` and the dependency audit record.
+- Post-change local verification passed: 245 Python tests, 105 Node tests and `git diff --check`. The Node WebAuthn/deprecation tests use injected npm/browser/token mocks; no npm registry mutation was executed by the test suite.
+- Preserved all 911 Socket rows as `OPEN`; no finding was discarded without source evidence.
+- No stable version bump, tag or npm publication was performed.
+
+## 0.4.0 stable release decision
+
+**Not release-ready under the current project release plan.** The plan requires finding-level Socket evidence for all 911 current keys and exact artifact/license review before a stable tag. The current export still has 203 execution-related source-location gaps and 57 license rows whose notice inventory is matched but whose terms are not yet reviewed. Green CI proves the implemented tests and dependency gates pass; it does not close these evidence gaps. Do not bypass this gate merely to meet a clock target. Continue the beta line until the missing Socket source evidence and license review are resolved or the project owner explicitly revises the release policy with the residual risk recorded.

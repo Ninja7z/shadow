@@ -99,6 +99,12 @@ class CiToolPinTests(unittest.TestCase):
         self.assertIn("npm install --global --ignore-scripts npm@12.2.3", workflow)
         self.assertNotIn("npm@latest", workflow)
 
+    def test_python_dependency_auditor_is_pinned_in_both_security_gates(self):
+        for relative in (".github/workflows/dependency-audit.yml", ".github/workflows/release-gates.yml"):
+            workflow = (ROOT / relative).read_text(encoding="utf-8")
+            self.assertIn('uvx --from "pip-audit==2.10.1" pip-audit', workflow, relative)
+            self.assertNotIn("uvx --from pip-audit ", workflow, relative)
+
     def test_all_six_ci_workflows_use_exact_uv_bootstrap_pin(self):
         for relative in WORKFLOWS:
             workflow = (ROOT / relative).read_text(encoding="utf-8")

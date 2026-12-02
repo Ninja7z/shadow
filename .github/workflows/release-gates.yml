@@ -62,7 +62,7 @@ jobs:
         run: npm audit --omit=dev
 
       - name: Audit Python core and optional audio dependencies
-        run: uvx --from pip-audit pip-audit -r requirements.lock -r requirements-audio.lock --progress-spinner off
+        run: uvx --from "pip-audit==2.10.1" pip-audit -r requirements.lock -r requirements-audio.lock --progress-spinner off
 
       - name: Create exact hash-locked Python runtime
         run: |

@@ -14,6 +14,7 @@ All notable changes to Shadow Gateway are documented here. Entries summarize use
 - Keep LiteLLM's MCP, OAuth, agent/A2A, vector-store, policy, tool-management and Realtime WebSocket APIs outside the Gateway; reject their corresponding configuration, leaving the separate Shadow MCP Hub unaffected.
 - Remove the unpinned network `pip` self-upgrade from the no-`uv` fallback; bootstrap pip from Python's bundled `ensurepip` wheel before the hash-verified, wheel-only runtime install.
 - Pin CI bootstrap tooling to the same uv version as the installer and the exact PyYAML version in the runtime lock; pin the staged publisher to npm CLI 12.2.3 and disable install scripts for the CLI bootstrap.
+- Pin the Python dependency-audit tool to pip-audit 2.10.1 in both security and release gates.
 - Validate all GitHub Actions workflow YAML files in the Python test suite and keep bootstrap commands in block scalars so option strings containing colons cannot invalidate a workflow.
 - Align all workflows on the reviewed Actions v6 runtime, pin each action to its immutable commit SHA, and enable weekly Dependabot PRs for Actions/npm; no automatic merge is configured.
 - Launch LiteLLM through the Shadow runner so the request boundary is applied consistently to the normal Uvicorn app and worker app.
