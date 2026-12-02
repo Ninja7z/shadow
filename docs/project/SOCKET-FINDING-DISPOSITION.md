@@ -424,3 +424,9 @@ Additional runtime reconciliation:
 - The `python-multipart` request path now has a separate runtime guard: the Shadow ASGI wrapper rejects multipart before FastAPI/Starlette parses it. This mitigates the supported gateway request path; it does not remove the upstream module or close the Socket ID.
 
 The expanded join and runtime notes are evidence improvements, not alert suppression. No GPT security key was closed.
+
+## `gptAnomaly` source index (2026-12-01)
+
+The 298 `gptAnomaly` stable keys are indexed separately in [`socket-gptanomaly-source-index-2026-12-01.csv`](socket-gptanomaly-source-index-2026-12-01.csv). Together with 34 `gptSecurity` keys, that accounts for the 332 unique IDs in the two AI-analysis categories. The index keeps canonical package/version, repeated raw occurrence count, source paths/offsets, the set of props fields, bounded explanatory-note summaries and policy/action-source metadata. It deliberately does not turn an AI-generated anomaly label or confidence value into a CVE, severity or proof of exploitability.
+
+All 298 keys remain `OPEN`; action origin is organization policy, not remediation. These findings must be read alongside the concrete source indexes and runtime reachability notes above, not counted as 298 independent vulnerabilities. Regression test: `tests/test_socket_gptanomaly_source_index.py`.
