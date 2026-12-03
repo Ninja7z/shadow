@@ -1,6 +1,6 @@
 {
   "name": "shadow-gateway",
-  "version": "0.4.0-beta.1",
+  "version": "0.4.0",
   "description": "Shadow self-hosted AI gateway installer and interactive terminal setup",
   "license": "MIT",
   "type": "module",

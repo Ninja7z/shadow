@@ -4,6 +4,10 @@ All notable changes to Shadow Gateway are documented here. Entries summarize use
 
 ## [Unreleased]
 
+Changes made after the latest published version will be collected here. Before each release, move the relevant entries into a new version section and keep the package version, Git tag, release notes, and this file aligned.
+
+## [0.4.0] - 2026-12-02
+
 ### Security and stability
 
 - Add an ASGI request boundary in front of LiteLLM: reject multipart uploads before the parser, reject compressed request bodies, cap JSON/request bodies at 32 MiB and 8,192 chunks, coalesce buffered input, and bound concurrent request processing. This keeps file-upload/parser endpoints outside Shadow's supported local gateway surface while preserving JSON inference and streamed responses.
@@ -21,7 +25,11 @@ All notable changes to Shadow Gateway are documented here. Entries summarize use
 - Align all workflows on the reviewed Actions v6 runtime, pin each action to its immutable commit SHA, and enable weekly Dependabot PRs for Actions/npm; no automatic merge is configured.
 - Launch LiteLLM through the Shadow runner so the request boundary is applied consistently to the normal Uvicorn app and worker app.
 
-Changes made after the latest published version will be collected here. Before each release, move the relevant entries into a new version section and keep the package version, Git tag, release notes, and this file aligned.
+### Release and verification
+
+- Pass 249 Python tests and 105 Node tests; dependency and release gates pass on the stable candidate baseline.
+- Validate the installed npm tarball and reject bundled Python wheels, native libraries, virtual environments and dependency directories.
+- Preserve the Socket audit trail: unresolved evidence gaps remain open and are documented; this release does not claim a clean scan.
 
 ## [0.4.0-beta.1] - 2026-12-01
 
