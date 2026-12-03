@@ -4,6 +4,8 @@
 
 **Current published release:** `shadow-gateway@0.3.0` (published 2026-11-30; npm `latest=0.3.0`)
 
+**Accelerated 0.4.0 status (2026-12-02):** tag `v0.4.0` is pushed and its exact release gates plus npm staging passed; public publication is awaiting the owner's explicit approval. Until then, the current published release and npm `latest` remain `0.3.0`.
+
 **Immediate next release line:** `shadow-gateway@0.4.x` (reliability and security hardening)
 
 **Later stable milestone:** `shadow-gateway@1.0.0` (target 2026-12-15; 0.1.9 is historical)
