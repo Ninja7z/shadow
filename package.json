@@ -1,6 +1,6 @@
 {
   "name": "shadow-gateway",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Shadow self-hosted AI gateway installer and interactive terminal setup",
   "license": "MIT",
   "type": "module",
@@ -17,7 +17,6 @@
     "CHANGELOG.md",
     "bin/**",
     "src/**",
-    "web-shadow/**",
     "config/*.yaml",
     "config/mcp-hub.example.json",
     ".env.example",

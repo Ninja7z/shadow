@@ -18,7 +18,6 @@
 
 - A instalação das dependências Python principais e opcionais de áudio usa locks com hashes verificados e somente wheels, evitando executar hooks de build a partir do código-fonte nas instalações suportadas.
 - Payloads YAML que tentam construir objetos Python são rejeitados por testes de regressão, e a configuração padrão gerada continua sem banco de dados e sem Model Access Groups.
-- Leituras de configurações e credenciais privadas, operações do runtime gerenciado e a interface opcional e somente leitura `web-shadow` mantêm proteções contra symlinks, permissões excessivas, exposição fora de loopback, Host/Origin hostis e vazamento de segredos.
 
 ## Termos dos provedores e limites de dados
 

@@ -13,10 +13,6 @@
 - Use a short network timeout, fail silently when offline, and never auto-update or install anything.
 - Show the manual update command when a newer version is available.
 
-## Web UI readiness
-
-The registry/version-check logic is isolated in the CLI layer. The future `web-shadow` interface should reuse the same release-notification behavior through a small backend endpoint rather than performing registry requests from the browser.
-
 ## Validation
 
 - Node CLI tests

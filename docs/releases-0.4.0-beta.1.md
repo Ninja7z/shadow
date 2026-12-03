@@ -14,7 +14,6 @@
 
 ### Reliability and local-model setup
 
-- Fix Web Shadow shutdown/readiness ordering so shutdown handlers are registered before readiness is announced.
 - Correct Ollama local-chat and NVIDIA/CUDA setup guidance, including the single-instance GPU workflow.
 - Stabilize Windows and macOS CI execution around temporary environment cleanup and limited runner capacity.
 

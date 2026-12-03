@@ -6,6 +6,12 @@ All notable changes to Shadow Gateway are documented here. Entries summarize use
 
 Changes made after the latest published version will be collected here. Before each release, move the relevant entries into a new version section and keep the package version, Git tag, release notes, and this file aligned.
 
+## [0.4.1] - 2026-12-02
+
+### Scope and packaging
+
+- Restore the terminal-only CLI and package surface for the 0.4.x release line.
+
 ## [0.4.0] - 2026-12-02
 
 ### Security and stability
@@ -46,13 +52,12 @@ Changes made after the latest published version will be collected here. Before e
 
 ### Reliability and local models
 
-- Register Web Shadow shutdown handlers before readiness is announced, fixing shutdown/readiness ordering.
 - Correct Ollama local-chat and NVIDIA/CUDA setup paths and document the verified single-instance GPU arrangement.
 - Improve Windows and macOS CI reliability around temporary environment cleanup and limited runner capacity.
 
 ### Release and verification
 
-- Add five-client compatibility E2E coverage across Linux, Windows, and macOS, alongside provider/protocol and packaged-dashboard checks.
+- Add five-client compatibility E2E coverage across Linux, Windows, and macOS, alongside provider/protocol checks.
 - Route npm prereleases to the `beta` dist-tag while preserving the stable `latest` channel.
 - Keep the stable npm channel on `0.3.0`; this beta is published separately as `0.4.0-beta.1`.
 
@@ -64,9 +69,6 @@ Changes made after the latest published version will be collected here. Before e
 - Use hash-verified, wheel-only Python dependency installation in supported setup flows.
 - Add npm/Python dependency audits and third-party license-notice inventory checks.
 
-### Gateway and dashboard
-
-- Add the optional Web Shadow dashboard, restricted to loopback and read-only routes, with Host/Origin checks and secret filtering.
 - Add secret-safe JSON diagnostics through `doctor` and document the path toward the 1.0.0 release.
 
 ### Providers and client compatibility

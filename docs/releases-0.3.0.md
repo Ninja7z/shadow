@@ -18,7 +18,6 @@
 
 - Core and optional-audio Python dependency installation uses hash-verified, wheel-only locks to avoid executing source-build hooks in supported installs.
 - YAML object-construction payloads are rejected by regression tests, and the generated default configuration remains DB-less and does not enable Model Access Groups.
-- Private configuration and credential reads, managed-runtime operations and the optional read-only `web-shadow` surface retain their symlink, permission, loopback, Host/Origin and secret-redaction protections.
 
 ## Provider terms and data boundaries
 

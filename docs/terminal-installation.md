@@ -1,6 +1,6 @@
 # Terminal installation (npm)
 
-Shadow is distributed as an npm package with an interactive terminal installer. It prepares the gateway and guides the entire setup in the terminal. The optional local web interface is a future project and is not part of this installation.
+Shadow is distributed as an npm package with an interactive terminal installer. It prepares the gateway and guides the entire setup in the terminal. The product is terminal-only before the 1.0.0 milestone.
 
 ## Requirements
 
@@ -115,14 +115,12 @@ The audio set adds `numpy` and `soundfile` (plus any shared pinned dependencies)
 shadow-gateway doctor
 shadow-gateway doctor --json
 shadow-gateway status
-shadow-gateway web-shadow
 ```
 
 - `doctor` performs a read-only diagnosis: runtime manifest, isolated Python and LiteLLM executables, private master key, YAML model aliases and POSIX secret-file permissions. It does not silently install or modify files while diagnosing.
 - `doctor --json` emits schema version 1 with stable check IDs, `ok`/`warning`/`error` status, Gateway liveness and optional Ollama availability. Exit code is `0` for `ok` or `warning`, and `1` for `error`. The report never includes API keys, `.env` values, URL credentials, query strings or local installation paths.
 - `setup` is the repair path. It synchronizes managed runtime files and dependencies while preserving `.env`, `config/shadow.yaml` and `config/providers.local.yaml`. An existing gateway config is not regenerated implicitly; run `refresh` when you explicitly want to rebuild it from `.env` and local provider metadata.
 - `status` queries the health endpoint and model catalog. If DB-less LiteLLM blocks authenticated catalog discovery, it falls back to aliases in the local config and explains how to enter them manually.
-- `web-shadow` starts an optional read-only dashboard on `http://127.0.0.1:4173`. It always binds to loopback, rejects unexpected Host/Origin headers, and exposes only Gateway liveness, Ollama availability/model count, and configured alias names. It never returns credentials or raw configuration. Stop it with Ctrl+C.
 - `provider add` registers an OpenAI-compatible or Anthropic Messages custom API.
 - `provider refresh` regenerates the gateway configuration.
 - Doctor warns when a local chat alias (for example `shadow-local`, `shadow-auto` or `router-local`) still uses LiteLLM's legacy `ollama/` adapter. Local chat and tool calling should use `ollama_chat/`; keep `ollama/` for embeddings and reranking. Doctor is read-only and never rewrites the user's configuration.
@@ -135,7 +133,7 @@ shadow-gateway web-shadow
 - Do not share the administrative master key with untrusted clients or machines.
 - Remote providers remain subject to the quotas, terms, prices and privacy policies of your own accounts.
 
-The terminal remains the primary interface and works without the web dashboard. `web-shadow` is optional, read-only and restricted to `127.0.0.1`; it is not Shadow HUB and does not add Skills, tools or an MCP catalogue to the Gateway.
+The terminal remains the supported interface for this release line.
 
 
 ### Clean reinstall and interrupted setup recovery

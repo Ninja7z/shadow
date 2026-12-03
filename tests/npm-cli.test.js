@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { createServer, request as httpRequest } from 'node:http';
+import { createServer } from 'node:http';
 import crypto from 'node:crypto';
 import { getDeprecationPlan, LEGACY_VERSION_RANGE, LEGACY_PACKAGE_SPEC, buildLegacyDeprecationMessage, parseWebAuthChallenge, pollWebAuthToken, sanitizeNpmEnvironment } from '../scripts/deprecate-legacy-versions.mjs';
-import { createWebShadowServer, listenWebShadow, parseWebShadowArgs } from '../src/web-shadow.js';
 import {
   RUNTIME_FILES,
   copyRuntime,
@@ -435,299 +434,6 @@ test('runtime sync locks down private installation files on POSIX', { skip: proc
     assert.equal(fs.statSync(path.join(installDir, 'config', 'shadow.yaml')).mode & 0o777, 0o600);
   } finally {
     fs.rmSync(packageRoot, { recursive: true, force: true });
-    fs.rmSync(installDir, { recursive: true, force: true });
-  }
-});
-
-async function withWebShadowServer(options, callback) {
-  const server = createWebShadowServer(options);
-  const address = await listenWebShadow(server, 0);
-  try {
-    await callback('http://127.0.0.1:' + address.port, address);
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
-}
-
-function createWebShadowFixture() {
-  const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-web-readonly-'));
-  fs.mkdirSync(path.join(installDir, 'config'), { recursive: true });
-  fs.writeFileSync(path.join(installDir, '.env'), 'LITELLM_MASTER_KEY=SUPER_SECRET_MUST_NOT_LEAK\n');
-  fs.writeFileSync(path.join(installDir, 'config', 'shadow.yaml'), [
-    'model_list:',
-    '  - model_name: shadow-local',
-    '    litellm_params:',
-    '      model: ollama_chat/qwen3.5:4b',
-    '      api_key: SUPER_SECRET_MUST_NOT_LEAK',
-    '  - model_name: "<img src=x onerror=alert(1)>"',
-    '  - model_name: sk-live-not-a-real-key',
-  ].join('\n'));
-  return installDir;
-}
-
-function createWebShadowFetch(calls = []) {
-  return async (input, options = {}) => {
-    const url = new URL(input);
-    calls.push({ url: url.toString(), headers: options.headers || {}, redirect: options.redirect });
-    assert.equal(options.redirect, 'error');
-    if (url.hostname !== '127.0.0.1') throw new Error('Non-loopback request blocked in test');
-    if (url.pathname === '/health/liveliness') return { ok: true, status: 200 };
-    if (url.pathname === '/api/tags') return {
-      ok: true,
-      status: 200,
-      json: async () => ({
-        models: [
-          { name: 'nomic-embed-text:latest', capabilities: ['embedding'] },
-          { name: 'qwen3.5:4b', capabilities: ['completion', 'vision', 'tools', 'thinking'] },
-        ],
-      }),
-    };
-    throw new Error('Unexpected local request: ' + url.pathname);
-  };
-}
-
-test('web-shadow CLI rejects remote host options before attempting runtime installation', async () => {
-  await assert.rejects(runCli(['web-shadow', '--host', '0.0.0.0'], { packageVersion: '0.2.0' }), /always binds to 127\.0\.0\.1/u);
-});
-
-test('web-shadow accepts only its documented port option and rejects remote bind options', () => {
-  assert.deepEqual(parseWebShadowArgs([]), { port: 4173 });
-  assert.deepEqual(parseWebShadowArgs(['--port', '4180']), { port: 4180 });
-  assert.throws(() => parseWebShadowArgs(['--host', '0.0.0.0']), /always binds to 127\.0\.0\.1/u);
-  assert.throws(() => parseWebShadowArgs(['--port', '0']), /between 1 and 65535/u);
-  assert.throws(() => parseWebShadowArgs(['--port', '65536']), /between 1 and 65535/u);
-});
-
-test('web-shadow ignores environment variables that request a non-loopback bind', async () => {
-  const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-web-host-env-'));
-  const names = ['HOST', 'WEB_SHADOW_HOST', 'SHADOW_WEB_HOST', 'BIND_ADDRESS'];
-  const previous = new Map(names.map((name) => [name, process.env[name]]));
-  try {
-    for (const name of names) process.env[name] = '0.0.0.0';
-    await withWebShadowServer({ installDir }, async (_base, address) => {
-      assert.equal(address.address, '127.0.0.1');
-    });
-  } finally {
-    for (const name of names) {
-      if (previous.get(name) === undefined) delete process.env[name];
-      else process.env[name] = previous.get(name);
-    }
-    fs.rmSync(installDir, { recursive: true, force: true });
-  }
-});
-
-test('web-shadow process shuts down and releases its port after SIGTERM', async () => {
-  const installDir = createWebShadowFixture();
-  const reservation = createServer();
-  let child;
-  try {
-    await new Promise((resolve, reject) => {
-      reservation.once('error', reject);
-      reservation.listen(0, '127.0.0.1', resolve);
-    });
-    const { port } = reservation.address();
-    await new Promise((resolve, reject) => reservation.close((error) => error ? reject(error) : resolve()));
-
-    child = spawn(process.execPath, [path.resolve('bin/shadow.js'), 'web-shadow', '--port', String(port)], {
-      cwd: process.cwd(),
-      env: { ...process.env, SHADOW_HOME: installDir, SHADOW_BASE_URL: 'http://127.0.0.1:1' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let output = '';
-    child.stdout.setEncoding('utf8');
-    child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => { output += chunk; });
-    child.stderr.on('data', (chunk) => { output += chunk; });
-
-    const exitPromise = new Promise((resolve) => {
-      child.once('exit', (code, signal) => resolve({ code, signal }));
-    });
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('web-shadow did not report successful startup: ' + output)), 5000);
-      child.stdout.on('data', () => {
-        if (output.includes('Press Ctrl+C to stop.')) {
-          clearTimeout(timeout);
-          resolve();
-        }
-      });
-      child.once('error', (error) => {
-        clearTimeout(timeout);
-        reject(error);
-      });
-      child.once('exit', (code, signal) => {
-        clearTimeout(timeout);
-        reject(new Error('web-shadow exited before startup (code=' + code + ', signal=' + signal + '): ' + output));
-      });
-    });
-
-    child.kill('SIGTERM');
-    let timeout;
-    const outcome = await Promise.race([
-      exitPromise,
-      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('web-shadow did not stop after SIGTERM')), 3000); }),
-    ]);
-    clearTimeout(timeout);
-    if (process.platform === 'win32') {
-      // Node's Windows child-process signal emulation terminates the target
-      // instead of dispatching POSIX SIGTERM to its JavaScript handler.
-      assert.deepEqual(outcome, { code: null, signal: 'SIGTERM' });
-      await new Promise((resolve, reject) => {
-        reservation.once('error', reject);
-        reservation.listen(port, '127.0.0.1', resolve);
-      });
-      await new Promise((resolve, reject) => reservation.close((error) => error ? reject(error) : resolve()));
-    } else {
-      // The test sends SIGTERM immediately after the readiness marker. A clean
-      // exit proves the signal handler was installed before readiness was
-      // announced, and that the listener was closed before process exit.
-      assert.deepEqual(
-        outcome,
-        { code: 0, signal: null },
-        'web-shadow should install its signal handler before announcing readiness',
-      );
-    }
-  } finally {
-    if (child && child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGKILL');
-      await new Promise((resolve) => child.once('exit', resolve));
-    }
-    if (reservation.listening) await new Promise((resolve) => reservation.close(resolve));
-    fs.rmSync(installDir, { recursive: true, force: true });
-  }
-});
-
-test('web-shadow binds loopback and serves a secret-safe read-only status API', async () => {
-  const installDir = createWebShadowFixture();
-  const calls = [];
-  try {
-    await withWebShadowServer({ installDir, fetchImpl: createWebShadowFetch(calls) }, async (base, address) => {
-      assert.equal(address.address, '127.0.0.1');
-      const response = await fetch(base + '/api/status', { headers: { Origin: base } });
-      assert.equal(response.status, 200);
-      const body = await response.text();
-      const data = JSON.parse(body);
-      assert.deepEqual(data.gateway, { status: 'online', endpoint: 'http://127.0.0.1:4000' });
-      assert.deepEqual(data.ollama, { status: 'available', modelCount: 1 });
-      assert.deepEqual(data.aliases, ['shadow-local']);
-      assert.doesNotMatch(body, /SUPER_SECRET_MUST_NOT_LEAK/u);
-      assert.equal(response.headers.get('access-control-allow-origin'), null);
-      assert.equal(response.headers.get('cache-control'), 'no-store');
-      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
-      assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
-      assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/u);
-      assert.equal(calls.length, 2);
-      assert.ok(calls.every((call) => new URL(call.url).hostname === '127.0.0.1'));
-      assert.ok(calls.every((call) => !JSON.stringify(call.headers).includes('SUPER_SECRET')));
-    });
-  } finally {
-    fs.rmSync(installDir, { recursive: true, force: true });
-  }
-});
-
-test('web-shadow filters unsafe alias names and serves only local static assets', async () => {
-  const installDir = createWebShadowFixture();
-  try {
-    await withWebShadowServer({ installDir, fetchImpl: createWebShadowFetch() }, async (base) => {
-      const page = await fetch(base + '/', { headers: { 'Accept-Language': 'pt-BR' } });
-      const html = await page.text();
-      assert.equal(page.status, 200);
-      assert.match(html, /Painel local somente leitura/u);
-      assert.doesNotMatch(html, /<img src=x/u);
-      assert.doesNotMatch(html, /onerror=alert/u);
-      assert.doesNotMatch(html, /sk-live-not-a-real-key/u);
-      assert.doesNotMatch(html, /<script\b/u);
-      assert.doesNotMatch(html, /SUPER_SECRET_MUST_NOT_LEAK/u);
-      const css = await fetch(base + '/styles.css');
-      assert.equal(css.status, 200);
-      assert.match(css.headers.get('content-type'), /text\/css/u);
-      assert.match(await css.text(), /color-scheme: dark/u);
-      const unknown = await fetch(base + '/admin');
-      assert.equal(unknown.status, 404);
-    });
-  } finally {
-    fs.rmSync(installDir, { recursive: true, force: true });
-  }
-});
-
-test('web-shadow rejects hostile Host, cross-site Origin and all write methods', async () => {
-  const installDir = createWebShadowFixture();
-  try {
-    await withWebShadowServer({ installDir, fetchImpl: createWebShadowFetch() }, async (base) => {
-      const hostileHost = await new Promise((resolve, reject) => {
-        const request = httpRequest(base + '/api/status', { headers: { Host: 'attacker.example' } }, (response) => {
-          response.resume();
-          resolve(response);
-        });
-        request.on('error', reject);
-        request.end();
-      });
-      assert.equal(hostileHost.statusCode, 421);
-      const hostileOrigin = await fetch(base + '/api/status', { headers: { Origin: 'http://attacker.example' } });
-      assert.equal(hostileOrigin.status, 421);
-      const originPath = await fetch(base + '/api/status', { headers: { Origin: base + '/unexpected' } });
-      assert.equal(originPath.status, 421);
-      const originCredentials = await fetch(base + '/api/status', { headers: { Origin: base.replace('://', '://user@') } });
-      assert.equal(originCredentials.status, 421);
-      const crossSite = await fetch(base + '/api/status', { headers: { 'Sec-Fetch-Site': 'cross-site' } });
-      assert.equal(crossSite.status, 421);
-      const post = await fetch(base + '/api/status', { method: 'POST' });
-      assert.equal(post.status, 405);
-      assert.equal(post.headers.get('allow'), 'GET, HEAD');
-    });
-  } finally {
-    fs.rmSync(installDir, { recursive: true, force: true });
-  }
-});
-
-test('web-shadow refuses to follow a symlinked local config directory', { skip: process.platform === 'win32' }, async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-web-symlink-'));
-  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-web-outside-'));
-  try {
-    fs.writeFileSync(path.join(outside, 'shadow.yaml'), 'model_list:\n  - model_name: must-not-be-read\n');
-    fs.symlinkSync(outside, path.join(root, 'config'), 'dir');
-    await withWebShadowServer({ installDir: root, fetchImpl: createWebShadowFetch() }, async (base) => {
-      const response = await fetch(base + '/api/status');
-      const data = await response.json();
-      assert.deepEqual(data.aliases, []);
-    });
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-    fs.rmSync(outside, { recursive: true, force: true });
-  }
-});
-
-test('web-shadow refuses to follow a symlinked install root', { skip: process.platform === 'win32' }, async () => {
-  const real = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-web-real-root-'));
-  const linkParent = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-web-link-parent-'));
-  const linked = path.join(linkParent, 'install');
-  try {
-    fs.mkdirSync(path.join(real, 'config'), { recursive: true });
-    fs.writeFileSync(path.join(real, 'config', 'shadow.yaml'), 'model_list:\n  - model_name: must-not-be-read\n');
-    fs.symlinkSync(real, linked, 'dir');
-    await withWebShadowServer({ installDir: linked, fetchImpl: createWebShadowFetch() }, async (base) => {
-      const response = await fetch(base + '/api/status');
-      const data = await response.json();
-      assert.deepEqual(data.aliases, []);
-    });
-  } finally {
-    fs.rmSync(linkParent, { recursive: true, force: true });
-    fs.rmSync(real, { recursive: true, force: true });
-  }
-});
-
-test('web-shadow never probes a non-loopback SHADOW_BASE_URL', async () => {
-  const installDir = createWebShadowFixture();
-  const calls = [];
-  try {
-    await withWebShadowServer({ installDir, baseUrl: 'https://example.com/private?token=never', fetchImpl: createWebShadowFetch(calls) }, async (base) => {
-      const response = await fetch(base + '/api/status');
-      const data = await response.json();
-      assert.deepEqual(data.gateway, { status: 'offline', endpoint: 'not configured' });
-      assert.equal(calls.length, 1);
-      assert.equal(new URL(calls[0].url).hostname, '127.0.0.1');
-      assert.doesNotMatch(await response.text().catch(() => ''), /token=never/u);
-    });
-  } finally {
     fs.rmSync(installDir, { recursive: true, force: true });
   }
 });
@@ -1206,8 +912,6 @@ test('the CLI provides help without trying to bootstrap Python', () => {
   assert.match(result.stdout, /npx shadow-gateway/);
   assert.match(result.stdout, /shadow-gateway start/);
   assert.match(result.stdout, /shadow-gateway doctor/);
-  assert.match(result.stdout, /shadow-gateway web-shadow/);
-  assert.match(result.stdout, /127\.0\.0\.1 only/u);
 });
 
 
@@ -1264,12 +968,6 @@ test('package manifest and lockfile expose identical npm command shims', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
   const lock = JSON.parse(fs.readFileSync(path.resolve('package-lock.json'), 'utf8'));
   assert.deepEqual(lock.packages[''].bin, packageJson.bin);
-});
-
-test('npm package includes the local web-shadow static assets', () => {
-  const packageJson = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.ok(packageJson.files.includes('web-shadow/**'));
-  assert.equal(fs.existsSync(path.resolve('web-shadow/styles.css')), true);
 });
 
 test('npm package includes bilingual versioned release notes', () => {
@@ -1582,7 +1280,7 @@ test('shadow-help is a dedicated executable and prints bilingual explanations fo
   assert.equal(result.status, 0, result.stderr);
   for (const command of [
     'shadow-help', 'shadow-gateway setup', 'shadow-gateway onboard', 'shadow-gateway start',
-    'shadow-gateway status', 'shadow-gateway doctor', 'shadow-gateway web-shadow',
+    'shadow-gateway status', 'shadow-gateway doctor',
     'shadow-gateway provider list', 'shadow-gateway provider add',
     'shadow-gateway provider refresh', 'shadow-gateway clients',
     'shadow-gateway update', 'shadow-gateway reinstall',

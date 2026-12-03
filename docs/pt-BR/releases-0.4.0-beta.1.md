@@ -14,7 +14,6 @@
 
 ### Confiabilidade e modelos locais
 
-- Corrige a ordem de readiness e encerramento do Web Shadow, registrando os handlers de shutdown antes de anunciar que o serviço está pronto.
 - Corrige as orientações de chat local com Ollama e da configuração NVIDIA/CUDA, incluindo o fluxo de GPU com instância única.
 - Estabiliza a execução de CI no Windows e macOS em torno da limpeza de ambientes temporários e da capacidade limitada dos runners.
 

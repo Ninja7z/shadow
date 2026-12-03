@@ -133,7 +133,6 @@ jobs:
           test "$ACTUAL_VERSION" = "$EXPECTED_VERSION"
           "$CLI" --help > "$RUNNER_TEMP/shadow-installed-help.txt"
           grep -q 'doctor --json' "$RUNNER_TEMP/shadow-installed-help.txt"
-          grep -q 'web-shadow' "$RUNNER_TEMP/shadow-installed-help.txt"
 
           # Run the installed diagnostic against loopback only. It must redact URL
           # credentials, private paths, query strings and the temporary install path.
@@ -162,5 +161,3 @@ jobs:
           assert.equal(fs.existsSync(installPath), false, "read-only doctor created an install directory");
           console.log("Installed doctor JSON is versioned, secret-safe and read-only.");
           NODE
-
-          node scripts/verify-packaged-web-shadow.mjs "$PREFIX/node_modules/shadow-gateway/bin/shadow.js"

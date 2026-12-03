@@ -8,7 +8,6 @@ import {
   cancel, confirm, intro, isCancel, log, note, outro, password, select, spinner, text,
 } from '@clack/prompts';
 import { parse as parseYaml } from 'yaml';
-import { parseWebShadowArgs, startWebShadow } from './web-shadow.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(THIS_DIR, '..');
@@ -1840,9 +1839,6 @@ function printHelp() {
     '  shadow-gateway status',
     '    EN: Check gateway health and configured model aliases.',
     '    PT: Verifica a saúde do gateway e os aliases de modelos configurados.',
-    '  shadow-gateway web-shadow [--port 4173]',
-    '    EN: Start the optional read-only web dashboard, bound to 127.0.0.1 only.',
-    '    PT: Inicia o painel web opcional somente leitura, vinculado apenas a 127.0.0.1.',
     '  shadow-gateway doctor',
     '    EN: Diagnose the installation, runtime and configuration without repairing them.',
     '    PT: Diagnostica a instalação, o ambiente e as configurações sem fazer reparos.',
@@ -1900,7 +1896,6 @@ function printHelp() {
     '  shadow-gateway provider list',
     '  shadow-gateway start --port 4000',
     '  shadow-gateway doctor',
-    '  shadow-gateway web-shadow',
     '  shadow-repository',
     '  shadow-feedback',
   ].join('\n'));
@@ -1969,10 +1964,6 @@ export async function runCli(argv, { packageVersion, packageRoot = PACKAGE_ROOT 
     const unsupported = args.filter((arg) => arg !== '--json');
     if (unsupported.length > 0) throw new Error('Unknown doctor option: ' + unsupported.join(' '));
     return runDoctor(getInstallDir(), { json: args.includes('--json') });
-  }
-  if (command === 'web-shadow') {
-    const options = parseWebShadowArgs(args);
-    return startWebShadow({ installDir: getInstallDir(), packageRoot, ...options });
   }
   await announceCliUpdate(packageVersion);
   if (command === 'repository' || command === 'shadow-repository') { openExternal(GITHUB_REPO); return 0; }
