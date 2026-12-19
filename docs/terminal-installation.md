@@ -97,7 +97,7 @@ Q8 KV cache requires Flash Attention in the tested llama.cpp runner. Keep `OLLAM
 
 ## Audio and codec dependency
 
-LiteLLM 1.111.0 loads `soundfile` lazily only when audio/transcription processing needs it. The standard Shadow setup therefore omits audio packages and keeps the core runtime free of the bundled LGPL codec libraries. To opt into audio support, install the separate, hash-locked audio set into the managed Python environment:
+LiteLLM 1.114.1 loads `soundfile` lazily only when audio/transcription processing needs it. The standard Shadow setup therefore omits audio packages and keeps the core runtime free of the bundled LGPL codec libraries. To opt into audio support, install the separate, hash-locked audio set into the managed Python environment:
 
 ```bash
 # Linux / macOS

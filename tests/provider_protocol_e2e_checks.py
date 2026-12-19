@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-EXPECTED_LITELLM_VERSION = "1.111.0"
+EXPECTED_LITELLM_VERSION = "1.114.1"
 GATEWAY_MASTER_KEY = "sk-shadow-provider-e2e-test-only"
 OPENAI_MARKER = "SHADOW_OPENAI_UPSTREAM_E2E_OK"
 ANTHROPIC_MARKER = "SHADOW_ANTHROPIC_UPSTREAM_E2E_OK"
@@ -160,6 +160,11 @@ class _MockUpstreamHandler(BaseHTTPRequestHandler):
 
 
 class ProviderProtocolEndToEndTests(unittest.TestCase):
+    def test_runtime_excludes_vulnerable_orjson_distribution(self) -> None:
+        with self.assertRaises(importlib.metadata.PackageNotFoundError):
+            importlib.metadata.version("orjson")
+        self.assertEqual(importlib.metadata.version("meteorjson"), "3.13.0")
+
     def setUp(self) -> None:
         versions = {
             name: importlib.metadata.version(name)

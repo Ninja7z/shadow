@@ -258,6 +258,9 @@ def isolated_environment(root: Path) -> dict[str, str]:
             "AIDER_ANALYTICS_DISABLE": "1",
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
             "OPENCODE_DISABLE_AUTOUPDATE": "1",
+            # Keep the pinned Cline version and stop its background npm updater
+            # from touching the isolated cache and workspace after the test exits.
+            "CLINE_NO_AUTO_UPDATE": "1",
             "OTEL_SDK_DISABLED": "1",
             "DO_NOT_TRACK": "1",
             "DISABLE_TELEMETRY": "1",

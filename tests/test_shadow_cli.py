@@ -1078,6 +1078,8 @@ class RuntimeProvisioningTests(unittest.TestCase):
             self.assertIn("--require-hashes", install_command)
             self.assertIn("--only-binary=:all:", install_command)
             self.assertIn(str(requirements), install_command)
+            if uv_path:
+                self.assertEqual(run.call_args_list[-1].args[0], [uv_path, "pip", "uninstall", "--python", str(python_path), "orjson"])
 
     def test_uv_core_lock_install_requires_wheels_and_hashes(self):
         self._assert_core_install_is_wheel_only("/usr/bin/uv")
@@ -1103,7 +1105,8 @@ class RuntimeProvisioningTests(unittest.TestCase):
 
             commands = [call.args[0] for call in run.call_args_list]
             self.assertEqual(commands[0], [str(python_path), "-m", "ensurepip", "--upgrade"])
-            self.assertEqual(len(commands), 2)
+            self.assertEqual(len(commands), 3)
+            self.assertEqual(commands[2], [str(python_path), "-m", "pip", "uninstall", "--yes", "orjson"])
             self.assertNotIn("--upgrade", commands[1])
             self.assertIn("--require-hashes", commands[1])
             self.assertIn("--only-binary=:all:", commands[1])
