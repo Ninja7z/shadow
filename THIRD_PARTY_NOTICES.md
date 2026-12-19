@@ -1,10 +1,10 @@
 # Third-party dependency notices
 
-Inventory snapshot: 2026-12-01. This file describes the exact versions pinned by the Python core/audio locks and the npm dependency tree. It is a compliance aid, not legal advice or a substitute for reviewing each upstream license and the exact artifacts distributed in a product.
+Inventory snapshot: 2026-12-18 (security dependency refresh). This file describes the exact versions pinned by the Python core/audio locks and the npm dependency tree. It is a compliance aid, not legal advice or a substitute for reviewing each upstream license and the exact artifacts distributed in a product.
 
 ## Scope and method
 
-- Python lock: 107 pinned distributions in requirements.lock. All 107 package/version records were checked against the corresponding PyPI JSON metadata. The 103 distributions installed in the Linux runtime matched their locked versions; four additional lock entries are platform/marker variants not installed in this Linux environment. Optional audio adds 5 pinned distributions in requirements-audio.lock; three of those entries overlap the core lock.
+- Python lock: 108 pinned distributions in requirements.lock. The security refresh removes orjson, adds meteorjson and cachetools, and updates LiteLLM and LiteLLM Proxy. Optional audio adds 5 pinned distributions in requirements-audio.lock; three of those entries overlap the core lock.
 - Where PyPI supplied License-Expression, it is reproduced as the SPDX expression. Otherwise, the table uses the upstream License field or OSI classifier where available, clearly marked as metadata rather than a normalized SPDX expression. Incomplete metadata should be checked against the license files in the exact wheel.
 - The Python packages are installed separately from PyPI by uv using requirements.lock. The npm package includes this notice inventory and both hash-lock files, not a prebuilt Python environment. The installed wheels retain their own license and notice files under their respective .dist-info directories.
 - The core lock also excludes optional Azure identity/blob-storage, Polars reporting/export and Pyroscope profiling integrations, which are not enabled by Shadow's current configuration. The lock excludes litellm-enterprise, litellm-proxy-extras, psycopg, psycopg-binary and RestrictedPython. Those names may be present in older installations, but are not dependencies in this locked runtime.
@@ -25,6 +25,7 @@ Inventory snapshot: 2026-12-01. This file describes the exact versions pinned by
 | backports-zstd | 1.8.0 | PSF-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/backports-zstd/1.8.0/) |
 | boto3 | 1.44.11 | Apache-2.0 (PyPI License field) | [PyPI](https://pypi.org/project/boto3/1.44.11/) |
 | botocore | 1.44.11 | Apache-2.0 (PyPI License field) | [PyPI](https://pypi.org/project/botocore/1.44.11/) |
+| cachetools | 7.3.6 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/cachetools/7.3.6/) |
 | certifi | 2026.11.20 | MPL-2.0 (PyPI License field) | [PyPI](https://pypi.org/project/certifi/2026.11.20/) |
 | cffi | 2.1.1 | MIT-0 (SPDX expression) | [PyPI](https://pypi.org/project/cffi/2.1.1/) |
 | charset-normalizer | 3.5.3 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/charset-normalizer/3.5.3/) |
@@ -63,18 +64,18 @@ Inventory snapshot: 2026-12-01. This file describes the exact versions pinned by
 | jmespath | 1.1.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/jmespath/1.1.0/) |
 | jsonschema | 4.26.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/jsonschema/4.26.0/) |
 | jsonschema-specifications | 2025.9.1 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/jsonschema-specifications/2025.9.1/) |
-| litellm | 1.111.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/litellm/1.111.0/) |
-| litellm-proxy | 1.111.0 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/litellm-proxy/1.111.0/) |
+| litellm | 1.114.1 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/litellm/1.114.1/) |
+| litellm-proxy | 1.114.1 | MIT (SPDX expression) | [PyPI](https://pypi.org/project/litellm-proxy/1.114.1/) |
 | markdown-it-py | 4.3.0 | MIT License (PyPI classifier; not SPDX-normalized) | [PyPI](https://pypi.org/project/markdown-it-py/4.3.0/) |
 | markupsafe | 3.0.4 | BSD-3-Clause (SPDX expression) | [PyPI](https://pypi.org/project/markupsafe/3.0.4/) |
 | mcp | 2.3.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/mcp/2.3.0/) |
 | mcp-types | 2.3.0 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/mcp-types/2.3.0/) |
 | mdurl | 0.1.2 | MIT License (PyPI classifier; not SPDX-normalized) | [PyPI](https://pypi.org/project/mdurl/0.1.2/) |
+| meteorjson | 3.13.0 | MPL-2.0 AND (Apache-2.0 OR MIT) (SPDX expression) | [PyPI](https://pypi.org/project/meteorjson/3.13.0/) |
 | multidict | 7.2.1 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/multidict/7.2.1/) |
 | oauthlib | 4.0.1 | BSD-3-Clause (PyPI License field) | [PyPI](https://pypi.org/project/oauthlib/4.0.1/) |
 | openai | 3.59.0 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/openai/3.59.0/) |
 | opentelemetry-api | 1.45.2 | Apache-2.0 (SPDX expression) | [PyPI](https://pypi.org/project/opentelemetry-api/1.45.2/) |
-| orjson | 3.13.0 | MPL-2.0 AND (Apache-2.0 OR MIT) (SPDX expression) | [PyPI](https://pypi.org/project/orjson/3.13.0/) |
 | packaging | 26.4 | Apache-2.0 OR BSD-2-Clause (SPDX expression) | [PyPI](https://pypi.org/project/packaging/26.4/) |
 | pfzy | 0.3.4 | MIT (PyPI License field) | [PyPI](https://pypi.org/project/pfzy/0.3.4/) |
 | prompt-toolkit | 3.0.53 | BSD License (PyPI classifier; not SPDX-normalized) | [PyPI](https://pypi.org/project/prompt-toolkit/3.0.53/) |
@@ -140,14 +141,14 @@ The soundfile 0.14.0 wrapper declares BSD-3-Clause. Its Linux wheel also contain
 - libFLAC component used by this build: BSD-3-Clause (the notes distinguish it from other differently licensed FLAC components).
 - libogg, libopus and libvorbis: BSD-3-Clause.
 
-LiteLLM 1.111.0 imports soundfile lazily inside the media-duration helper used by audio transcription; the proxy can start and serve the tested text/tool flows without soundfile installed (upstream fix: LiteLLM PR #51480). Shadow verifies this with soundfile imports blocked and the local five-protocol Qwen smoke. Operators who explicitly enable audio/transcription can install the optional requirements-audio.lock. The wheel observed in the Linux runtime reports libsndfile 1.2.2 and contains the shared library as a separate file. This is not a change to the Gateway source license, but it is a third-party binary with its own conditions. For any distribution that bundles this wheel or the installed runtime, preserve the soundfile notices and LGPL text, provide the corresponding source or another compliant LGPL source mechanism, and ensure recipients can replace or relink the library as the applicable LGPL terms require. The exact wheel/binary and replacement mechanism should be reviewed for each target OS/architecture before shipping a bundled installer or image.
+LiteLLM 1.114.1 imports soundfile lazily inside the media-duration helper used by audio transcription; the proxy can start and serve the tested text/tool flows without soundfile installed (upstream fix: LiteLLM PR #51480). Shadow verifies this with soundfile imports blocked and the local five-protocol Qwen smoke. Operators who explicitly enable audio/transcription can install the optional requirements-audio.lock. The wheel observed in the Linux runtime reports libsndfile 1.2.2 and contains the shared library as a separate file. This is not a change to the Gateway source license, but it is a third-party binary with its own conditions. For any distribution that bundles this wheel or the installed runtime, preserve the soundfile notices and LGPL text, provide the corresponding source or another compliant LGPL source mechanism, and ensure recipients can replace or relink the library as the applicable LGPL terms require. The exact wheel/binary and replacement mechanism should be reviewed for each target OS/architecture before shipping a bundled installer or image.
 
 Official references: [GNU LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html) and [GNU LGPL 2.1 Section 6 text](https://www.gnu.de/documents/lgpl-2.1.en.html). The LGPL does not by itself prohibit commercial use, but redistribution requires satisfying its conditions.
 
 ## Other weak-copyleft / multi-license entries
 
 - certifi 2026.11.20: MPL-2.0.
-- orjson 3.13.0: MPL-2.0 AND (Apache-2.0 OR MIT).
+- meteorjson 3.13.0: MPL-2.0 AND (Apache-2.0 OR MIT).
 - tqdm 4.70.1: MPL-2.0 AND MIT.
 - aiohttp 3.14.5: Apache-2.0 AND MIT; its wheel includes a separate license for vendored llhttp.
 - cryptography 50.0.2: Apache-2.0 OR BSD-3-Clause.
@@ -180,3 +181,12 @@ The npm dependency tree contains seven packages (two direct dependencies plus fi
 5. Re-run this inventory whenever requirements.txt, requirements.lock, package-lock.json or the packaged runtime changes.
 
 This is a dependency inventory, not a legal opinion. Provider API terms, model licenses, trademarks, datasets and services remain separate from these package licenses and from the Gateway MIT license.
+
+## Historical Socket license evidence (not in the current lock)
+
+The archived November 30 Socket snapshot still refers to the exact former
+distribution below. This row preserves its evidence; it is not a current pin.
+
+| Distribution | Former locked version | Reported license / evidence | Upstream package |
+|---|---:|---|---|
+| orjson | 3.13.0 | MPL-2.0 AND (Apache-2.0 OR MIT) (SPDX expression) | [PyPI](https://pypi.org/project/orjson/3.13.0/) |
