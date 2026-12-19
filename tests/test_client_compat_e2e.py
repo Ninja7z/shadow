@@ -31,6 +31,7 @@ class ClientCommandLauncherTests(unittest.TestCase):
         self.assertEqual(env["DISABLE_TELEMETRY"], "1")
         self.assertEqual(env["DO_NOT_TRACK"], "1")
         self.assertEqual(env["OPENCODE_DISABLE_AUTOUPDATE"], "1")
+        self.assertEqual(env["CLINE_NO_AUTO_UPDATE"], "1")
         self.assertEqual(env["AIDER_ANALYTICS_DISABLE"], "1")
 
     @patch("client_compat_e2e.subprocess.run")
