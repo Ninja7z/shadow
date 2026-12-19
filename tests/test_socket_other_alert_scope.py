@@ -14,6 +14,15 @@ NETWORK_SOURCE_REVIEW = ROOT / "docs/project/socket-network-source-review-2026-1
 DID_YOU_MEAN_CROSSWALK = ROOT / "docs/project/socket-gpt-did-you-mean-dispositions-2026-12-01.csv"
 
 
+# Historical Socket rows stay tied to the version that was scanned.
+# The December 18 dependency remediation superseded these exact pins.
+SECURITY_REFRESH = {
+    ("litellm", "1.111.0"): "1.114.1",
+    ("litellm-proxy", "1.111.0"): "1.114.1",
+    ("orjson", "3.13.0"): None,
+}
+
+
 def canonical(name):
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -49,7 +58,7 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
         cls.npm = {path.rsplit("node_modules/", 1)[-1].lower(): metadata.get("version") for path, metadata in package_lock["packages"].items() if "node_modules/" in path and isinstance(metadata, dict)}
 
     def test_all_485_other_alerts_map_to_exact_locked_dependency_scope(self):
-        counts = {"python-core": 0, "python-audio-only": 0, "npm": 0, "superseded-by-fixed-core-version": 0}
+        counts = {"python-core": 0, "python-audio-only": 0, "npm": 0, "superseded-by-fixed-core-version": 0, "superseded-by-orjson-remediation": 0}
         superseded = {row["alert_key"]: row for row in self.semver_remediations}
         for row in self.rows:
             name = canonical(row["package"])
@@ -65,10 +74,19 @@ class SocketOtherAlertScopeTests(unittest.TestCase):
                 self.assertEqual((name, version), ("semver", remediated["scanned_version"]))
                 self.assertEqual(self.core.get(name), remediated["current_locked_version"])
                 counts["superseded-by-fixed-core-version"] += 1
+            elif (name, version) in SECURITY_REFRESH:
+                replacement = SECURITY_REFRESH[name, version]
+                if replacement is None:
+                    self.assertNotIn(name, self.core)
+                    self.assertNotIn(name, self.audio)
+                    self.assertEqual(self.core.get("meteorjson"), "3.13.0")
+                else:
+                    self.assertEqual(self.core.get(name), replacement)
+                counts["superseded-by-orjson-remediation"] += 1
             else:
                 self.fail(f"Unmapped Socket alert {row['alert_key']}: {row['package']}=={version}")
         self.assertEqual(len(self.rows), 485)
-        self.assertEqual(counts, {"python-core": 466, "python-audio-only": 13, "npm": 5, "superseded-by-fixed-core-version": 1})
+        self.assertEqual(counts, {"python-core": 449, "python-audio-only": 13, "npm": 5, "superseded-by-fixed-core-version": 1, "superseded-by-orjson-remediation": 17})
 
     def test_semver_historical_socket_signal_is_distinct_from_the_new_cve_remediation(self):
         self.assertEqual(len(self.semver_remediations), 1)

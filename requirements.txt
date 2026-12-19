@@ -1,10 +1,10 @@
 # LiteLLM open-source proxy runtime subset used by Shadow.
-# LiteLLM 1.111.0 imports soundfile lazily; audio support is opt-in via requirements-audio.lock.
+# LiteLLM 1.114.1 imports soundfile lazily; audio support is opt-in via requirements-audio.lock.
 # Intentionally excludes optional Azure identity/blob storage, Polars reporting/export, Pyroscope profiling,
 # Prisma/PostgreSQL migration, and custom-code guardrail packages. MCP + expression remain required
-# by LiteLLM 1.111.0 proxy startup imports even when MCP endpoints are not configured.
-litellm==1.111.0
-litellm-proxy==1.111.0
+# by LiteLLM 1.114.1 proxy startup imports even when MCP endpoints are not configured.
+litellm==1.114.1
+litellm-proxy==1.114.1
 PyYAML==6.0.4
 gunicorn<24.0,>=23.0.0
 uvicorn<1.0,>=0.33.0
@@ -16,8 +16,7 @@ starlette<2.0,>=1.0.1
 backoff<3.0,>=2.2.1
 pyyaml<7.0,>=6.0.3
 rq<3.0,>=2.7.0
-orjson<4.0,>=3.11.6; python_full_version < "3.15"
-orjson<4.0,>=3.12.0; python_full_version >= "3.15"
+meteorjson==3.13.0
 hiredis<4.0,>=3.0.0; python_full_version < "3.15"
 hiredis<4.0,>=3.5.0; python_full_version >= "3.15"
 apscheduler<4.0,>=3.11.2

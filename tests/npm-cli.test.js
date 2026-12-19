@@ -959,7 +959,7 @@ test('Python runtime is hash-locked and included in the npm package', () => {
   assert.ok(packageJson.files.includes('requirements-audio.lock'));
   assert.ok(RUNTIME_FILES.includes('requirements-audio.txt'));
   assert.ok(RUNTIME_FILES.includes('requirements-audio.lock'));
-  assert.match(lock, /^litellm==1\.111\.0/mu);
+  assert.match(lock, /^litellm==1\.114\.1/mu);
   assert.match(lock, /^pyyaml==6\.0\.4/mu);
   assert.match(lock, /--hash=sha256:/u);
 });
@@ -2154,8 +2154,8 @@ test('legacy deprecation retries only after official browser approval returns an
 test('Python runtime pins the public LiteLLM proxy without the proprietary enterprise extra', () => {
   const requirements = fs.readFileSync(path.join(process.cwd(), 'requirements.txt'), 'utf8');
   const lock = fs.readFileSync(path.join(process.cwd(), 'requirements.lock'), 'utf8');
-  assert.match(requirements, /^litellm==1\.111\.0$/mu);
-  assert.match(requirements, /^litellm-proxy==1\.111\.0$/mu);
+  assert.match(requirements, /^litellm==1\.114\.1$/mu);
+  assert.match(requirements, /^litellm-proxy==1\.114\.1$/mu);
   assert.match(requirements, /^mcp<3,>=2\.3\.0$/mu);
   assert.match(requirements, /^expression<6\.0,>=5\.6\.0$/mu);
   assert.doesNotMatch(requirements, /^soundfile[<=>]/mu);
@@ -2168,8 +2168,10 @@ test('Python runtime pins the public LiteLLM proxy without the proprietary enter
   for (const optionalPackage of ['litellm-enterprise', 'litellm-proxy-extras', 'psycopg', 'psycopg-binary', 'restrictedpython', 'azure-identity', 'azure-storage-blob', 'azure-core', 'polars', 'polars-runtime-32', 'pyroscope-io']) {
     assert.doesNotMatch(lock, new RegExp('^' + optionalPackage + '==', 'mu'));
   }
-  assert.match(lock, /^litellm==1\.111\.0 \\/mu);
-  assert.match(lock, /^litellm-proxy==1\.111\.0 \\/mu);
+  assert.match(lock, /^litellm==1\.114\.1 \\/mu);
+  assert.match(lock, /^litellm-proxy==1\.114\.1 \\/mu);
+  assert.match(lock, /^meteorjson==3\.13\.0 /mu);
+  assert.doesNotMatch(lock, /^orjson==/imu);
   assert.doesNotMatch(lock, /^soundfile==/mu);
   assert.doesNotMatch(lock, /^numpy==/mu);
   assert.match(lock, /--hash=sha256:[a-f0-9]{64}/u);
@@ -2181,7 +2183,7 @@ test('third-party dependency notices are included in the npm package', () => {
   assert.equal(fs.existsSync(noticePath), true);
   assert.ok(packageJson.files.includes('THIRD_PARTY_NOTICES.md'));
   const notice = fs.readFileSync(noticePath, 'utf8');
-  assert.match(notice, /107 pinned distributions in requirements\.lock/u);
+  assert.match(notice, /108 pinned distributions in requirements\.lock/u);
   assert.match(notice, /5 pinned distributions in requirements-audio\.lock/u);
   assert.match(notice, /\| soundfile \| 0\.14\.0 \|/u);
   assert.match(notice, /LGPL-2\.1/u);

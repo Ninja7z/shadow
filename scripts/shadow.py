@@ -591,11 +591,14 @@ def ensure_venv():
     requirements = ROOT / ("requirements.lock" if (ROOT / "requirements.lock").exists() else "requirements.txt")
     if uv:
         subprocess.run([uv, "pip", "install", "--require-hashes", "--only-binary=:all:", "--python", str(pybin()), "-r", str(requirements)], check=True)
+        # Additive installs keep obsolete wheels; remove the retired dependency without touching optional audio.
+        subprocess.run([uv, "pip", "uninstall", "--python", str(pybin()), "orjson"], check=True)
     else:
         # Restore pip only from the wheel bundled with this Python installation.
         # Do not fetch an unpinned pip upgrade from the network in the fallback path.
         subprocess.run([str(pybin()), "-m", "ensurepip", "--upgrade"], check=True)
         subprocess.run([str(pybin()), "-m", "pip", "install", "--require-hashes", "--only-binary=:all:", "-r", str(requirements)], check=True)
+        subprocess.run([str(pybin()), "-m", "pip", "uninstall", "--yes", "orjson"], check=True)
 
 
 def save_provider_credentials(payload):

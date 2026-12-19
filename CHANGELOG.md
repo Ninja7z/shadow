@@ -6,6 +6,14 @@ All notable changes to Shadow Gateway are documented here. Entries summarize use
 
 Changes made after the latest published version will be collected here. Before each release, move the relevant entries into a new version section and keep the package version, Git tag, release notes, and this file aligned.
 
+## [0.4.2] - 2026-12-18
+
+### Security
+
+- Replace the vulnerable `orjson` runtime dependency with hash-pinned `meteorjson` 3.13.0 and update the open-source LiteLLM runtime and proxy to 1.114.1. This removes the dependency affected by PYSEC-2026-4403 through PYSEC-2026-4406.
+- Remove the retired `orjson` package when refreshing an existing managed environment, without removing optional audio dependencies or changing local configuration.
+- Keep Cline fixed at the tested version in client compatibility CI by disabling its background self-update in the isolated test environment.
+
 ## [0.4.1] - 2026-12-02
 
 ### Scope and packaging
